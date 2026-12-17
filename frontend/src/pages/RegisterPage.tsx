@@ -30,8 +30,8 @@ export function RegisterPage() {
       <Formik
         initialValues={{ name: '', email: '', password: '', confirmPassword: '' }}
         validationSchema={schema}
-        onSubmit={({ name, email, password }) =>
-          dispatch(register({ name: name.trim(), email: email.trim(), password }))
+        onSubmit={({ name, email, password, confirmPassword }) =>
+          dispatch(register({ name: name.trim(), email: email.trim(), password, confirmPassword }))
         }
       >
         <Form noValidate className="space-y-4">

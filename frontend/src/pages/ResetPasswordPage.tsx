@@ -1,19 +1,13 @@
-import { Form, Formik } from 'formik'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import * as Yup from 'yup'
-import { useAppDispatch, useAppSelector } from '@/app/store'
-import { FormField } from '@/components/FormField'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { useAppDispatch } from '@/app/store'
+import { buttonVariants } from '@/components/ui/button'
 import { AuthLayout } from '@/features/auth/AuthLayout'
-import { clearAuthError, resetPassword } from '@/features/auth/authSlice'
-import { newPasswordFields } from '@/features/auth/passwordSchema'
-
-const schema = Yup.object(newPasswordFields)
+import { clearAuthError } from '@/features/auth/authSlice'
+import { NewPasswordForm } from '@/features/auth/NewPasswordForm'
 
 export function ResetPasswordPage() {
   const dispatch = useAppDispatch()
-  const { pending, error } = useAppSelector((state) => state.auth)
   const [params] = useSearchParams()
   const [done, setDone] = useState(false)
   const email = params.get('email')
@@ -41,23 +35,7 @@ export function ResetPasswordPage() {
 
   return (
     <AuthLayout title="Choose a new password" subtitle={`For ${email}`}>
-      <Formik
-        initialValues={{ password: '', confirmPassword: '' }}
-        validationSchema={schema}
-        onSubmit={async ({ password }) => {
-          const result = await dispatch(resetPassword({ email, token, password }))
-          if (resetPassword.fulfilled.match(result)) setDone(true)
-        }}
-      >
-        <Form noValidate className="space-y-4">
-          <FormField label="New password" name="password" type="password" autoComplete="new-password" />
-          <FormField label="Confirm new password" name="confirmPassword" type="password" autoComplete="new-password" />
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" className="w-full" disabled={pending}>
-            {pending ? 'Saving…' : 'Change password'}
-          </Button>
-        </Form>
-      </Formik>
+      <NewPasswordForm email={email} token={token} onDone={() => setDone(true)} />
       <p className="mt-5 text-center text-sm">
         <Link to="/forgot-password" className="font-medium text-primary hover:underline">Request a new link</Link>
       </p>

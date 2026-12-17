@@ -1,3 +1,4 @@
+import { Icon } from '@iconify/react'
 import { Form, Formik } from 'formik'
 import { useEffect } from 'react'
 import { Link, Navigate } from 'react-router'
@@ -6,7 +7,7 @@ import { useAppDispatch, useAppSelector } from '@/app/store'
 import { FormField } from '@/components/FormField'
 import { Button } from '@/components/ui/button'
 import { AuthLayout } from '@/features/auth/AuthLayout'
-import { clearAuthError, demoSignedIn, login } from '@/features/auth/authSlice'
+import { clearAuthError, login } from '@/features/auth/authSlice'
 
 const schema = Yup.object({
   email: Yup.string().email('Enter a valid email address.').required('Email is required.'),
@@ -36,7 +37,12 @@ export function LoginPage() {
           <p className="text-right text-sm">
             <Link to="/forgot-password" className="font-medium text-primary hover:underline">Forgot password?</Link>
           </p>
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {error && (
+            <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive p-3 text-sm text-destructive">
+              <Icon icon="lucide:circle-alert" className="mt-0.5 shrink-0 text-base" aria-hidden />
+              <p>{error}</p>
+            </div>
+          )}
           <Button type="submit" className="w-full" disabled={pending}>
             {pending ? 'Signing in…' : 'Sign in'}
           </Button>
@@ -47,20 +53,6 @@ export function LoginPage() {
         New to Koonage?{' '}
         <Link to="/register" className="font-medium text-primary hover:underline">Create an account</Link>
       </p>
-
-      {import.meta.env.DEV && (
-        <div className="mt-6 space-y-2 border-t border-border pt-4">
-          <p className="text-xs text-muted-foreground">Development shortcuts</p>
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="outline" type="button" onClick={() => dispatch(demoSignedIn('Customer'))}>
-              Demo customer
-            </Button>
-            <Button variant="outline" type="button" onClick={() => dispatch(demoSignedIn('Administrator'))}>
-              Demo admin
-            </Button>
-          </div>
-        </div>
-      )}
     </AuthLayout>
   )
 }

@@ -1,34 +1,54 @@
 import { Form, Formik } from 'formik'
+import { useEffect } from 'react'
+import { toast } from 'sonner'
 import * as Yup from 'yup'
 import { useAppDispatch, useAppSelector } from '@/app/store'
 import { FormField } from '@/components/FormField'
 import { Button } from '@/components/ui/button'
-import { assigneeWorkload } from './requestStats'
+import { fetchTeam } from '@/features/team/teamSlice'
 import { assignRequest } from './requestsSlice'
 import type { ServiceRequest } from './types'
 
 const schema = Yup.object({
-  assignedTo: Yup.string().trim().min(2, 'Enter at least 2 characters.').required('Choose an assignee.'),
+  assigneeId: Yup.string().required('Choose an assignee.'),
 })
 
 export function AssignForm({ request }: { request: ServiceRequest }) {
   const dispatch = useAppDispatch()
-  const { items, mutationPending } = useAppSelector((state) => state.requests)
+  const mutationPending = useAppSelector((state) => state.requests.mutationPending)
+  const team = useAppSelector((state) => state.team)
+
+  useEffect(() => {
+    dispatch(fetchTeam())
+  }, [dispatch])
+
+
+  if (request.status === 'Resolved') {
+    return <p className="text-sm text-muted-foreground">Reopen this request to change who it is assigned to.</p>
+  }
 
   return (
     <Formik
       enableReinitialize
-      initialValues={{ assignedTo: request.assignedTo ?? '' }}
+      initialValues={{ assigneeId: request.assignedToId ?? '' }}
       validationSchema={schema}
-      onSubmit={(values) => dispatch(assignRequest({ id: request.id, assignedTo: values.assignedTo.trim() }))}
+      onSubmit={async ({ assigneeId }) => {
+        const assigneeName = team.members.find((member) => member.id === assigneeId)?.name ?? ''
+        const result = await dispatch(assignRequest({ id: request.id, assigneeId, assigneeName }))
+        if (assignRequest.fulfilled.match(result)) toast.success(`Assigned to ${assigneeName}`)
+        else toast.error('Not assigned', { description: result.payload })
+      }}
     >
       <Form noValidate className="space-y-3">
-        <FormField label="Assignee" name="assignedTo" list="known-assignees" placeholder="e.g. Alex Rivera" />
-        <datalist id="known-assignees">
-          {assigneeWorkload(items).map(({ name }) => (
-            <option key={name} value={name} />
+        <FormField label="Assignee" name="assigneeId" as="select">
+          <option value="">Choose a team member</option>
+          {team.members.map((member) => (
+            <option key={member.id} value={member.id}>{member.name}</option>
           ))}
-        </datalist>
+        </FormField>
+        {team.status === 'failed' && (
+          <p role="alert" className="text-sm text-destructive">Unable to load the team. Reload the page to try again.</p>
+        )}
         <Button type="submit" className="w-full" disabled={mutationPending}>Save assignment</Button>
       </Form>
     </Formik>

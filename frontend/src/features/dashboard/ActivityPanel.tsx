@@ -2,12 +2,10 @@ import { Icon } from '@iconify/react'
 import { Link } from 'react-router'
 import { EmptyState } from '@/components/DataState'
 import { formatTimestamp } from '@/features/requests/format'
-import { recentActivity } from '@/features/requests/requestStats'
-import type { ServiceRequest } from '@/features/requests/types'
 import { Panel } from './Panel'
+import type { Activity } from './summary'
 
-export function ActivityPanel({ requests, className }: { requests: ServiceRequest[]; className?: string }) {
-  const activity = recentActivity(requests, 4)
+export function ActivityPanel({ activity, className }: { activity: Activity[]; className?: string }) {
 
   return (
     <Panel title="Recent activity" icon="lucide:history" className={className}>

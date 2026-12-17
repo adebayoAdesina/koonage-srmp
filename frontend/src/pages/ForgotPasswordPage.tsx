@@ -8,6 +8,7 @@ import { FormField } from '@/components/FormField'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { AuthLayout } from '@/features/auth/AuthLayout'
 import { clearAuthError, requestPasswordReset } from '@/features/auth/authSlice'
+import { NewPasswordForm } from '@/features/auth/NewPasswordForm'
 
 const schema = Yup.object({
   email: Yup.string().email('Enter a valid email address.').required('Email is required.'),
@@ -16,7 +17,9 @@ const schema = Yup.object({
 export function ForgotPasswordPage() {
   const dispatch = useAppDispatch()
   const { pending, error } = useAppSelector((state) => state.auth)
-  const [sentTo, setSentTo] = useState<string | null>(null)
+  // token is only returned when the API allows resetting without email
+  const [found, setFound] = useState<{ email: string; token: string | null } | null>(null)
+  const [done, setDone] = useState(false)
 
   useEffect(() => {
     dispatch(clearAuthError())
@@ -28,51 +31,57 @@ export function ForgotPasswordPage() {
     </p>
   )
 
-  if (sentTo) {
+  if (done) {
+    return (
+      <AuthLayout title="Password changed" subtitle="Sign in with your new password.">
+        <Link to="/login" className={buttonVariants({ className: 'w-full' })}>Go to sign in</Link>
+      </AuthLayout>
+    )
+  }
+
+  if (found?.token) {
+    return (
+      <AuthLayout title="Choose a new password" subtitle={`For ${found.email}`}>
+        <NewPasswordForm email={found.email} token={found.token} onDone={() => setDone(true)} />
+        {backToSignIn}
+      </AuthLayout>
+    )
+  }
+
+  if (found) {
     return (
       <AuthLayout title="Check your email" subtitle="The link lets you choose a new password.">
         <div role="status" className="flex gap-3 rounded-lg bg-primary-soft p-4 text-sm">
           <Icon icon="lucide:mail-check" className="shrink-0 text-xl text-primary" aria-hidden />
           {/* Same wording for unknown addresses, so this form cannot reveal who has an account */}
-          <p>If an account exists for <strong>{sentTo}</strong>, a reset link is on its way.</p>
+          <p>If an account exists for <strong>{found.email}</strong>, a reset link is on its way.</p>
         </div>
-        <Button variant="outline" className="mt-4 w-full" onClick={() => setSentTo(null)}>
+        <Button variant="outline" className="mt-4 w-full" onClick={() => setFound(null)}>
           Use a different email
         </Button>
-        {import.meta.env.DEV && (
-          <Link to="/reset-password?email=demo@koonage.local&token=demo" className={buttonVariants({ variant: 'ghost', className: 'mt-2 w-full' })}>
-            Development: open the reset screen
-          </Link>
-        )}
         {backToSignIn}
       </AuthLayout>
     )
   }
 
   return (
-    <AuthLayout title="Forgot your password?" subtitle="Enter your email and we will send you a reset link.">
+    <AuthLayout title="Forgot your password?" subtitle="Enter the email on your account.">
       <Formik
         initialValues={{ email: '' }}
         validationSchema={schema}
-        onSubmit={async ({ email }) => {
-          const result = await dispatch(requestPasswordReset({ email: email.trim() }))
-          if (requestPasswordReset.fulfilled.match(result)) setSentTo(email.trim())
+        onSubmit={async (values) => {
+          const email = values.email.trim()
+          const result = await dispatch(requestPasswordReset({ email }))
+          if (requestPasswordReset.fulfilled.match(result)) setFound({ email, token: result.payload })
         }}
       >
-        {({ values }) => (
-          <Form noValidate className="space-y-4">
-            <FormField label="Email" name="email" type="email" autoComplete="email" />
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            <Button type="submit" className="w-full" disabled={pending}>
-              {pending ? 'Sending…' : 'Send reset link'}
-            </Button>
-            {import.meta.env.DEV && (
-              <Button variant="ghost" type="button" className="w-full" onClick={() => setSentTo(values.email || 'demo@koonage.local')}>
-                Development: preview the sent screen
-              </Button>
-            )}
-          </Form>
-        )}
+        <Form noValidate className="space-y-4">
+          <FormField label="Email" name="email" type="email" autoComplete="email" />
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          <Button type="submit" className="w-full" disabled={pending}>
+            {pending ? 'Checking…' : 'Continue'}
+          </Button>
+        </Form>
       </Formik>
       {backToSignIn}
     </AuthLayout>

@@ -1,13 +1,10 @@
 import { EmptyState } from '@/components/DataState'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
-import { assigneeWorkload, isOpen } from '@/features/requests/requestStats'
-import type { ServiceRequest } from '@/features/requests/types'
 import { Panel } from './Panel'
+import type { Workload } from './summary'
 
-export function WorkloadPanel({ requests }: { requests: ServiceRequest[] }) {
-  const workload = assigneeWorkload(requests)
-  const unassigned = requests.filter((request) => isOpen(request) && !request.assignedTo).length
+export function WorkloadPanel({ workload, unassigned }: { workload: Workload[]; unassigned: number }) {
 
   return (
     <Panel title="Team workload" icon="lucide:users" seeAll="/team">
@@ -20,7 +17,7 @@ export function WorkloadPanel({ requests }: { requests: ServiceRequest[] }) {
       ) : (
         <ul className="mt-2 divide-y divide-border">
           {workload.slice(0, 4).map((member) => (
-            <li key={member.name} className="flex items-center gap-3 py-3">
+            <li key={member.id} className="flex items-center gap-3 py-3">
               <Avatar name={member.name} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{member.name}</p>

@@ -1,11 +1,9 @@
 import { motion } from 'framer-motion'
 import { Link } from 'react-router'
-import { countByCategory } from '@/features/requests/requestStats'
-import type { ServiceRequest } from '@/features/requests/types'
 import { Panel } from './Panel'
+import type { DashboardSummary } from './summary'
 
-export function CategoryPanel({ requests }: { requests: ServiceRequest[] }) {
-  const categories = countByCategory(requests)
+export function CategoryPanel({ categories }: { categories: DashboardSummary['byCategory'] }) {
   const largest = Math.max(1, ...categories.map(({ count }) => count))
 
   return (

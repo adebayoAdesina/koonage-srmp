@@ -1,13 +1,11 @@
 import { Link } from 'react-router'
-import { countByStatus, isOpen } from '@/features/requests/requestStats'
-import type { ServiceRequest } from '@/features/requests/types'
+import type { DashboardSummary } from './summary'
 
-export function StatStrip({ requests }: { requests: ServiceRequest[] }) {
-  const byStatus = countByStatus(requests)
+export function StatStrip({ summary }: { summary: DashboardSummary }) {
   const stats = [
-    { label: 'Total requests', value: requests.length, to: '/requests' },
-    { label: 'Pending', value: requests.filter(isOpen).length, to: '/requests?status=Open' },
-    ...Object.entries(byStatus).map(([status, value]) => ({
+    { label: 'Total requests', value: summary.total, to: '/requests' },
+    { label: 'Pending', value: summary.pending, to: '/requests?status=Open' },
+    ...Object.entries(summary.byStatus).map(([status, value]) => ({
       label: status,
       value,
       to: `/requests?${new URLSearchParams({ status })}`,

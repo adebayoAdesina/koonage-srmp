@@ -3,8 +3,9 @@ import { motion, useReducedMotion } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { toast } from 'sonner'
-import { useAppSelector } from '@/app/store'
+import { useAppDispatch, useAppSelector } from '@/app/store'
 import { Button } from '@/components/ui/button'
+import { welcomed } from '@/features/auth/authSlice'
 import { Sidebar } from './Sidebar'
 import { SignOutDialog } from './SignOutDialog'
 
@@ -15,13 +16,15 @@ export function AppLayout() {
   const [confirmingSignOut, setConfirmingSignOut] = useState(false)
   const userName = useAppSelector((state) => state.auth.user?.name)
 
-  // This layout mounts once per sign-in; the id stops StrictMode showing the greeting twice
+  const justSignedIn = useAppSelector((state) => state.auth.justSignedIn)
+  const dispatch = useAppDispatch()
+
+  // the id stops StrictMode showing the greeting twice
   useEffect(() => {
+    if (!justSignedIn) return
     toast.success(`Welcome, ${userName}`, { id: 'welcome', description: 'You are signed in to Koonage.' })
-    return () => {
-      toast.dismiss()
-    }
-  }, [userName])
+    dispatch(welcomed())
+  }, [dispatch, justSignedIn, userName])
 
   // The drawer sits in the browser's top layer, so it must close or it would cover the confirmation
   function askToSignOut() {

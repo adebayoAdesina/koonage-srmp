@@ -24,6 +24,7 @@ export type ServiceRequest = {
   status: RequestStatus
   customerName: string
   assignedTo: string | null
+  assignedToId?: string
   createdAt: string
   updatedAt: string
   history: StatusHistoryEntry[]
@@ -38,7 +39,8 @@ export type CreateRequestInput = {
 
 export type AssignRequestInput = {
   id: string
-  assignedTo: string
+  assigneeId: string
+  assigneeName: string
 }
 
 export type UpdateStatusInput = {

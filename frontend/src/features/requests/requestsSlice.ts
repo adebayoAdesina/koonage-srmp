@@ -1,8 +1,7 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { isAxiosError } from 'axios'
 import { logout, signedOut, type User } from '@/features/auth/authSlice'
-import { api } from '@/lib/api'
-import { DEMO_REQUESTS } from './demoData'
+import * as requestsApi from './requestsApi'
 import type {
   AssignRequestInput,
   CreateRequestInput,
@@ -35,13 +34,14 @@ const initialState: RequestsState = {
 }
 
 type RootSliceShape = {
-  auth: { user: User | null; isDemo: boolean }
-  requests: RequestsState
+  auth: { user: User | null }
 }
 
 function getApiError(error: unknown, fallback: string): string {
   if (!isAxiosError(error)) return fallback
-  const serverMessage = (error.response?.data as { message?: string } | undefined)?.message
+  const body = error.response?.data as { message?: string; errors?: Record<string, string[]> } | undefined
+  // validation failures carry one list per field; the first message says what to fix
+  const serverMessage = Object.values(body?.errors ?? {})[0]?.[0] ?? body?.message
   if (serverMessage) return serverMessage
   if (!error.response) return 'Cannot reach the server. Check your connection and try again.'
   return fallback
@@ -51,15 +51,8 @@ export const fetchRequests = createAsyncThunk<ServiceRequest[], void, { rejectVa
   'requests/fetchAll',
   async (_, { getState, rejectWithValue }) => {
     const state = getState() as RootSliceShape
-    if (state.auth.isDemo) {
-      const existing = state.requests.items.length > 0 ? state.requests.items : DEMO_REQUESTS
-      if (state.auth.user?.role === 'Customer') {
-        return existing.filter((r) => r.customerName === state.auth.user?.name)
-      }
-      return existing
-    }
     try {
-      return (await api.get<ServiceRequest[]>('/requests')).data
+      return await requestsApi.listRequests(state.auth.user!.role)
     } catch (error) {
       return rejectWithValue(getApiError(error, 'Failed to load service requests.'))
     }
@@ -68,16 +61,9 @@ export const fetchRequests = createAsyncThunk<ServiceRequest[], void, { rejectVa
 
 export const fetchRequestById = createAsyncThunk<ServiceRequest, string, { rejectValue: string }>(
   'requests/fetchById',
-  async (id, { getState, rejectWithValue }) => {
-    const state = getState() as RootSliceShape
-    if (state.auth.isDemo) {
-      const pool = state.requests.items.length > 0 ? state.requests.items : DEMO_REQUESTS
-      const found = pool.find((item) => item.id === id)
-      if (!found) return rejectWithValue('Service request not found.')
-      return found
-    }
+  async (id, { rejectWithValue }) => {
     try {
-      return (await api.get<ServiceRequest>(`/requests/${id}`)).data
+      return await requestsApi.getRequest(id)
     } catch (error) {
       if (isAxiosError(error) && error.response?.status === 404) {
         return rejectWithValue('Service request not found.')
@@ -89,26 +75,9 @@ export const fetchRequestById = createAsyncThunk<ServiceRequest, string, { rejec
 
 export const createRequest = createAsyncThunk<ServiceRequest, CreateRequestInput, { rejectValue: string }>(
   'requests/create',
-  async (input, { getState, rejectWithValue }) => {
-    const state = getState() as RootSliceShape
-    if (state.auth.isDemo) {
-      const now = new Date().toISOString()
-      const author = state.auth.user?.name ?? 'Demo Customer'
-      const takenNumbers = [...DEMO_REQUESTS, ...state.requests.items].map((item) => Number(item.id.slice(3)))
-      const nextNum = Math.max(...takenNumbers) + 1
-      return {
-        id: `SR-${nextNum}`,
-        ...input,
-        status: 'Submitted',
-        customerName: author,
-        assignedTo: null,
-        createdAt: now,
-        updatedAt: now,
-        history: [{ id: `h-${Date.now()}`, status: 'Submitted', changedBy: author, changedAt: now }],
-      }
-    }
+  async (input, { rejectWithValue }) => {
     try {
-      return (await api.post<ServiceRequest>('/requests', input)).data
+      return await requestsApi.createRequest(input)
     } catch (error) {
       return rejectWithValue(getApiError(error, 'Failed to submit service request.'))
     }
@@ -117,33 +86,9 @@ export const createRequest = createAsyncThunk<ServiceRequest, CreateRequestInput
 
 export const assignRequest = createAsyncThunk<ServiceRequest, AssignRequestInput, { rejectValue: string }>(
   'requests/assign',
-  async ({ id, assignedTo }, { getState, rejectWithValue }) => {
-    const state = getState() as RootSliceShape
-    if (state.auth.isDemo) {
-      const existing = state.requests.items.find((r) => r.id === id) ?? state.requests.selected
-      if (!existing) return rejectWithValue('Service request not found.')
-      const now = new Date().toISOString()
-      const actor = state.auth.user?.name ?? 'Demo Admin'
-      const nextStatus = existing.status === 'Submitted' ? 'Assigned' : existing.status
-      return {
-        ...existing,
-        assignedTo,
-        status: nextStatus,
-        updatedAt: now,
-        history: [
-          ...existing.history,
-          {
-            id: `h-${Date.now()}`,
-            status: nextStatus,
-            changedBy: actor,
-            changedAt: now,
-            note: `Assigned to ${assignedTo}`,
-          },
-        ],
-      }
-    }
+  async ({ id, assigneeId }, { rejectWithValue }) => {
     try {
-      return (await api.patch<ServiceRequest>(`/requests/${id}/assign`, { assignedTo })).data
+      return await requestsApi.assignRequest(id, assigneeId)
     } catch (error) {
       return rejectWithValue(getApiError(error, 'Failed to assign service request.'))
     }
@@ -152,31 +97,9 @@ export const assignRequest = createAsyncThunk<ServiceRequest, AssignRequestInput
 
 export const updateRequestStatus = createAsyncThunk<ServiceRequest, UpdateStatusInput, { rejectValue: string }>(
   'requests/updateStatus',
-  async ({ id, status, note }, { getState, rejectWithValue }) => {
-    const state = getState() as RootSliceShape
-    if (state.auth.isDemo) {
-      const existing = state.requests.items.find((r) => r.id === id) ?? state.requests.selected
-      if (!existing) return rejectWithValue('Service request not found.')
-      const now = new Date().toISOString()
-      const actor = state.auth.user?.name ?? 'Demo Admin'
-      return {
-        ...existing,
-        status,
-        updatedAt: now,
-        history: [
-          ...existing.history,
-          {
-            id: `h-${Date.now()}`,
-            status,
-            changedBy: actor,
-            changedAt: now,
-            note: note?.trim() || undefined,
-          },
-        ],
-      }
-    }
+  async ({ id, status, note }, { rejectWithValue }) => {
     try {
-      return (await api.patch<ServiceRequest>(`/requests/${id}/status`, { status, note })).data
+      return await requestsApi.changeStatus({ id, status, note })
     } catch (error) {
       return rejectWithValue(getApiError(error, 'Failed to update status.'))
     }

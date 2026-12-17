@@ -20,7 +20,7 @@ const SAVED_VIEWS = [
 ]
 
 export function Sidebar({ onNavigate, onSignOut }: { onNavigate?: () => void; onSignOut: () => void }) {
-  const { user, isDemo } = useAppSelector((state) => state.auth)
+  const user = useAppSelector((state) => state.auth.user)
   if (!user) return null
 
   return (
@@ -82,7 +82,6 @@ export function Sidebar({ onNavigate, onSignOut }: { onNavigate?: () => void; on
             <p className="truncate text-sm font-medium">{user.name}</p>
             <p className="truncate text-xs text-muted-foreground">
               {user.role}
-              {isDemo && ' · Demo data'}
             </p>
           </div>
         </div>

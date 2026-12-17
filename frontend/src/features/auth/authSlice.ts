@@ -1,41 +1,58 @@
-import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit'
+import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { isAxiosError } from 'axios'
-import { api } from '@/lib/api'
+import { api, type ApiResponse } from '@/lib/api'
+import { clearSession, readSession, saveSession } from '@/lib/session'
 
 export type UserRole = 'Customer' | 'Administrator'
 export type User = { id?: string; name: string; email?: string; role: UserRole }
 export type Credentials = { email: string; password: string }
-export type RegisterInput = { name: string; email: string; password: string }
+export type RegisterInput = { name: string; email: string; password: string; confirmPassword: string }
 
 type AuthState = {
   user: User | null
-  isDemo: boolean
+  // true only straight after signing in, never for a session restored by a reload
+  justSignedIn: boolean
   pending: boolean
   error: string | null
 }
 
-const initialState: AuthState = {
+const signedOutState: AuthState = {
   user: null,
-  isDemo: false,
+  justSignedIn: false,
   pending: false,
   error: null,
 }
 
-function getAuthErrorMessage(error: unknown, fallback: string, conflictMessage?: string): string {
+const initialState: AuthState = { ...signedOutState, user: readSession()?.user ?? null }
+
+type LoginResult = {
+  accessToken: string
+  refreshToken: string
+  fullName: string
+  email: string
+  role: UserRole
+}
+
+function getAuthErrorMessage(error: unknown, fallback: string): string {
   if (!isAxiosError(error)) return fallback
-  if (error.response?.status === 401) return 'Email or password is incorrect.'
-  if (error.response?.status === 409 && conflictMessage) return conflictMessage
-  const serverMessage = (error.response?.data as { message?: string } | undefined)?.message
-  if (serverMessage) return serverMessage
   if (!error.response) return 'Cannot reach the server. Try again shortly.'
-  return fallback
+  const body = error.response.data as { message?: string; errors?: Record<string, string[]> } | undefined
+  // validation failures carry one list per field; the first message says what to fix
+  return Object.values(body?.errors ?? {})[0]?.[0] ?? body?.message ?? fallback
+}
+
+async function signIn(credentials: Credentials): Promise<User> {
+  const { data } = (await api.post<ApiResponse<LoginResult>>('/auth/login', credentials)).data
+  const user: User = { name: data.fullName, email: data.email, role: data.role }
+  saveSession({ user, accessToken: data.accessToken, refreshToken: data.refreshToken })
+  return user
 }
 
 export const login = createAsyncThunk<User, Credentials, { rejectValue: string }>(
   'auth/login',
   async (credentials, { rejectWithValue }) => {
     try {
-      return (await api.post<User>('/auth/login', credentials)).data
+      return await signIn(credentials)
     } catch (error) {
       return rejectWithValue(getAuthErrorMessage(error, 'Sign in failed.'))
     }
@@ -44,22 +61,28 @@ export const login = createAsyncThunk<User, Credentials, { rejectValue: string }
 
 export const register = createAsyncThunk<User, RegisterInput, { rejectValue: string }>(
   'auth/register',
-  async (payload, { rejectWithValue }) => {
+  async ({ name, email, password, confirmPassword }, { rejectWithValue }) => {
     try {
-      return (await api.post<User>('/auth/register', payload)).data
+      await api.post('/auth/register', { fullName: name, email, password, confirmPassword })
     } catch (error) {
-      return rejectWithValue(
-        getAuthErrorMessage(error, 'Registration failed.', 'An account with this email already exists.'),
-      )
+      return rejectWithValue(getAuthErrorMessage(error, 'Registration failed.'))
+    }
+
+    // registering does not return tokens, so sign in with the same details
+    try {
+      return await signIn({ email, password })
+    } catch {
+      return rejectWithValue('Your account was created. Sign in to continue.')
     }
   },
 )
 
-export const requestPasswordReset = createAsyncThunk<void, { email: string }, { rejectValue: string }>(
+export const requestPasswordReset = createAsyncThunk<string | null, { email: string }, { rejectValue: string }>(
   'auth/requestPasswordReset',
   async (payload, { rejectWithValue }) => {
     try {
-      await api.post('/auth/forgot-password', payload)
+      const response = await api.post<ApiResponse<{ resetToken: string | null }>>('/auth/forgot-password', payload)
+      return response.data.data.resetToken
     } catch (error) {
       return rejectWithValue(getAuthErrorMessage(error, 'Could not send the reset link.'))
     }
@@ -68,7 +91,7 @@ export const requestPasswordReset = createAsyncThunk<void, { email: string }, { 
 
 export const resetPassword = createAsyncThunk<
   void,
-  { email: string; token: string; password: string },
+  { email: string; token: string; password: string; confirmPassword: string },
   { rejectValue: string }
 >('auth/resetPassword', async (payload, { rejectWithValue }) => {
   try {
@@ -78,35 +101,26 @@ export const resetPassword = createAsyncThunk<
   }
 })
 
-export const logout = createAsyncThunk('auth/logout', async (_, { getState }) => {
-  const { auth } = getState() as { auth: AuthState }
-  if (auth.isDemo) return
+export const logout = createAsyncThunk('auth/logout', async () => {
   try {
     await api.post('/auth/logout')
   } catch {
     // Clear local session even if the server is unreachable
   }
+  clearSession()
 })
 
 const authSlice = createSlice({
   name: 'auth',
   initialState,
   reducers: {
-    demoSignedIn: (state, action: PayloadAction<UserRole | undefined>) => {
-      const role = action.payload ?? 'Administrator'
-      state.user = {
-        id: role === 'Administrator' ? 'demo-admin' : 'demo-customer',
-        name: role === 'Administrator' ? 'Demo Admin' : 'Demo Customer',
-        email: role === 'Administrator' ? 'admin@koonage.local' : 'customer@koonage.local',
-        role,
-      }
-      state.isDemo = true
-      state.error = null
-    },
     clearAuthError: (state) => {
       state.error = null
     },
-    signedOut: () => initialState,
+    welcomed: (state) => {
+      state.justSignedIn = false
+    },
+    signedOut: () => signedOutState,
   },
   extraReducers: (builder) => {
     builder
@@ -116,8 +130,8 @@ const authSlice = createSlice({
       })
       .addCase(login.fulfilled, (state, action) => {
         state.pending = false
-        state.isDemo = false
         state.user = action.payload
+        state.justSignedIn = true
       })
       .addCase(login.rejected, (state, action) => {
         state.pending = false
@@ -129,8 +143,8 @@ const authSlice = createSlice({
       })
       .addCase(register.fulfilled, (state, action) => {
         state.pending = false
-        state.isDemo = false
         state.user = action.payload
+        state.justSignedIn = true
       })
       .addCase(register.rejected, (state, action) => {
         state.pending = false
@@ -158,9 +172,9 @@ const authSlice = createSlice({
         state.pending = false
         state.error = action.payload ?? 'Could not change the password.'
       })
-      .addCase(logout.fulfilled, () => initialState)
+      .addCase(logout.fulfilled, () => signedOutState)
   },
 })
 
-export const { demoSignedIn, clearAuthError, signedOut } = authSlice.actions
+export const { clearAuthError, welcomed, signedOut } = authSlice.actions
 export default authSlice.reducer

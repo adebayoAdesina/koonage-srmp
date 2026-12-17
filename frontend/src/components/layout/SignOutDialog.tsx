@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { useAppDispatch } from '@/app/store'
 import {
   AlertDialog,
@@ -13,6 +14,12 @@ import { logout } from '@/features/auth/authSlice'
 export function SignOutDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const dispatch = useAppDispatch()
 
+  function signOut() {
+    // messages about this account should not follow the next person
+    toast.dismiss()
+    dispatch(logout())
+  }
+
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
@@ -20,7 +27,7 @@ export function SignOutDialog({ open, onOpenChange }: { open: boolean; onOpenCha
         <AlertDialogDescription>You will need your email and password to sign in again.</AlertDialogDescription>
         <AlertDialogFooter>
           <AlertDialogCancel>Stay signed in</AlertDialogCancel>
-          <AlertDialogAction onClick={() => dispatch(logout())}>Sign out</AlertDialogAction>
+          <AlertDialogAction onClick={signOut}>Sign out</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

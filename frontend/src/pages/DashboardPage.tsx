@@ -1,6 +1,7 @@
 import { Icon } from '@iconify/react'
+import { useCallback, useEffect } from 'react'
 import { Link } from 'react-router'
-import { useAppSelector } from '@/app/store'
+import { useAppDispatch, useAppSelector } from '@/app/store'
 import { ErrorState, LoadingState } from '@/components/DataState'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Avatar } from '@/components/ui/avatar'
@@ -12,11 +13,28 @@ import { ResolutionPanel } from '@/features/dashboard/ResolutionPanel'
 import { SpotlightPanel } from '@/features/dashboard/SpotlightPanel'
 import { StatStrip } from '@/features/dashboard/StatStrip'
 import { WorkloadPanel } from '@/features/dashboard/WorkloadPanel'
+import { fetchDashboard } from '@/features/dashboard/dashboardSlice'
 import { useRequests } from '@/features/requests/useRequests'
 
 export function DashboardPage() {
   const user = useAppSelector((state) => state.auth.user)!
-  const { requests, status, error, reload } = useRequests()
+  const { requests, status: listStatus, error, reload: reloadList } = useRequests()
+  const dashboard = useAppSelector((state) => state.dashboard)
+  const dispatch = useAppDispatch()
+
+  const loadSummary = useCallback(() => {
+    dispatch(fetchDashboard())
+  }, [dispatch])
+  useEffect(loadSummary, [loadSummary])
+
+  // the figures come from the summary endpoint, the ticket lists from the request list
+  const { summary } = dashboard
+  const failed = listStatus === 'failed' || dashboard.status === 'failed'
+  const ready = listStatus === 'succeeded' && dashboard.status === 'succeeded' && summary
+  const reload = () => {
+    reloadList()
+    loadSummary()
+  }
   const isAdmin = user.role === 'Administrator'
 
   return (
@@ -39,17 +57,21 @@ export function DashboardPage() {
         }
       />
 
-      {(status === 'idle' || status === 'loading') && <LoadingState label="Loading dashboard" />}
-      {status === 'failed' && <ErrorState message={error ?? 'Unable to load the dashboard.'} onRetry={reload} />}
-      {status === 'succeeded' && (
+      {!ready && !failed && <LoadingState label="Loading dashboard" />}
+      {failed && <ErrorState message={error ?? 'Unable to load the dashboard.'} onRetry={reload} />}
+      {ready && !failed && (
         <>
-          <StatStrip requests={requests} />
+          <StatStrip summary={summary} />
           <div className="grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
-            <ResolutionPanel requests={requests} />
+            <ResolutionPanel summary={summary} requests={requests} />
             <SpotlightPanel requests={requests} />
             <QueuePanel requests={requests} className="md:col-span-2 xl:col-span-1 xl:row-span-2 xl:self-stretch" />
-            {isAdmin ? <WorkloadPanel requests={requests} /> : <CategoryPanel requests={requests} />}
-            <ActivityPanel requests={requests} />
+            {isAdmin ? (
+              <WorkloadPanel workload={summary.workload} unassigned={summary.unassigned} />
+            ) : (
+              <CategoryPanel categories={summary.byCategory} />
+            )}
+            <ActivityPanel activity={summary.activity} />
           </div>
         </>
       )}

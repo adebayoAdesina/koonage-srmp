@@ -2,7 +2,13 @@ import { Icon } from '@iconify/react'
 import { motion, useReducedMotion } from 'framer-motion'
 import type { ReactNode } from 'react'
 import { RequestStatusBadge } from '@/features/requests/RequestStatusBadge'
-import { DEMO_REQUESTS } from '@/features/requests/demoData'
+
+// decoration only, so visitors can see what the app tracks
+const EXAMPLES = [
+  { title: 'VPN access for remote onboarding', status: 'In Progress' },
+  { title: 'Conference room projector flickering', status: 'Submitted' },
+  { title: 'Duplicate invoice charge for November', status: 'Resolved' },
+] as const
 
 export function AuthLayout({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   const reduceMotion = useReducedMotion()
@@ -16,8 +22,8 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
         </p>
         <h2 className="max-w-md text-4xl font-semibold">Follow every request from submitted to resolved.</h2>
         <ul aria-label="Example requests" className="max-w-md divide-y divide-border rounded-xl bg-card px-4 text-foreground">
-          {DEMO_REQUESTS.slice(0, 3).map((request) => (
-            <li key={request.id} className="flex items-center justify-between gap-3 py-3">
+          {EXAMPLES.map((request) => (
+            <li key={request.title} className="flex items-center justify-between gap-3 py-3">
               <span className="min-w-0 truncate text-sm">{request.title}</span>
               <RequestStatusBadge status={request.status} />
             </li>

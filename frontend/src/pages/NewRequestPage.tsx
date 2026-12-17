@@ -62,7 +62,7 @@ export function NewRequestPage() {
   async function send(input: CreateRequestInput) {
     const result = await dispatch(createRequest(input))
     if (createRequest.fulfilled.match(result)) {
-      toast.success('Request sent', { description: `${result.payload.id} is now in the queue.` })
+      toast.success('Request sent', { description: `“${result.payload.title}” is now in the queue.` })
       navigate(`/requests/${result.payload.id}`)
     } else {
       toast.error('Request not sent', { description: result.payload })
