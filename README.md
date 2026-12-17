@@ -1,68 +1,237 @@
 # Koonage Service Request Management Platform
 
-A full-stack service request management platform where **Customers** submit and track service requests and **Administrators** assign, update, and resolve them with a complete status history.
+Customers submit service requests and follow their progress. Administrators assign, track and resolve them, and every status change is kept in the request's history.
 
-## Tech Stack
+| Role | Can |
+|---|---|
+| Customer | Register, submit requests, see only their own, follow the status history |
+| Administrator | See all requests, assign them, change status, see the team and dashboard |
 
-- **Frontend (`frontend/`)**: React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui primitives, Redux Toolkit, React Router, Axios, Formik + Yup, Framer Motion, Iconify (`lucide`)
-- **Backend (`backend/`)**: .NET 10 Web API using Vertical Slice Architecture, Carter (Minimal APIs), Cortex.Mediator (CQRS), FluentValidation, Mapster, Entity Framework Core, ASP.NET Core Identity, JWT Bearer authentication, Serilog, OpenAPI + Scalar, and PostgreSQL
-- **Containers**: Docker & Docker Compose
+## Contents
 
-## Project Structure
+- [Run with Docker](#run-with-docker)
+- [Run without Docker](#run-without-docker)
+- [Architecture](#architecture)
+- [Data model (ERD)](#data-model-erd)
+- [Decisions and trade-offs](#decisions-and-trade-offs)
+- [Security](#security)
+- [Scalability](#scalability)
+- [Production readiness](#production-readiness)
+- [Testing](#testing)
 
-```text
-srmp/
-├── .claude/                 # Project architecture rules and guidelines
-├── backend/
-│   ├── Srmp.slnx            # .NET solution file
-│   └── Srmp.Api/            # Vertical Slice .NET 10 Web API, EF Core, Auth, OpenAPI
-├── frontend/
-│   └── src/
-│       ├── app/             # Redux store configuration
-│       ├── components/      # Shared layout and shadcn/ui primitives
-│       ├── features/        # Auth and service request slices, types, and UI
-│       ├── lib/             # Axios API client and utilities
-│       └── pages/           # Login, Register, Dashboard, New Request, Request Detail
-└── docker-compose.yml
-```
+More detail: [backend/README.md](backend/README.md) (endpoints, settings, migrations), [frontend/README.md](frontend/README.md) and the [AI usage log](docs/ai-usage.md).
 
-## Running the Project
+## Run with Docker
 
-### Frontend (Docker Compose)
+1. Create the two settings files in this folder, as described under [Settings files](backend/README.md#settings-files).
+2. Start everything:
 
 ```bash
 docker compose up --build
 ```
 
-Open `http://localhost:5173`. After changing frontend dependencies:
+| What | Address |
+|---|---|
+| Web app | <http://localhost:5173> |
+| API documentation | <http://localhost:8080/scalar/v1> |
+
+Database migrations and the first administrator are applied on startup. Sign in as that administrator with `SeedAdmin__Email` and `SeedAdmin__Password`; registration in the web app creates customers.
+
+If a port is taken, or after changing frontend dependencies, see [backend/README.md](backend/README.md#if-a-port-is-already-in-use) or run `docker compose up --build -V`.
+
+## Run without Docker
+
+You need the .NET 10 SDK, Node.js 22 and PostgreSQL 17.
+
+1. Create `.env.development` ([Settings files](backend/README.md#settings-files)) and point its connection string at your PostgreSQL. The database is created on first start.
+2. Start the API from this folder:
 
 ```bash
-docker compose up --build -V
+dotnet run --project backend/Srmp.Api --urls http://localhost:8080
 ```
 
-### Frontend (Local)
+3. In a second terminal, start the web app:
 
 ```bash
 cd frontend
 npm ci
-npm run dev      # starts Vite dev server
-npm run build    # runs tsc --noEmit && vite build
+npm run dev
 ```
 
-> **Development mode**: On `/login`, you can use the **Demo customer** or **Demo admin** shortcuts in development to explore the full UI (dashboard metrics, filtering, creating requests, assigning, status updates, and history) without a running API server.
+Open <http://localhost:5173>.
 
-### Backend (.NET 10)
+## Architecture
 
-Copy `.env.example` to `.env` and `.env.development.example` to `.env.development` and fill them in; see [backend/README.md](backend/README.md). Then `docker compose up --build` starts PostgreSQL, the API (docs at `http://localhost:8080/scalar/v1`) and the frontend. Migrations and the seed administrator are applied on startup. In Development, password reset links are written to the API log.
+```mermaid
+flowchart LR
+  B[Browser: React app] -- "/api/v1, Bearer token" --> P[Vite or nginx proxy]
+  P --> A[.NET 10 API]
+  A --> D[(PostgreSQL)]
+  M[migrate job] -- migrations and seed --> D
+```
 
-Tests need Docker running: `dotnet test backend/Srmp.slnx`.
+The browser talks to one origin, and the proxy forwards `/api` to the API.
 
-To run without Docker, set `ASPNETCORE_ENVIRONMENT=Development`, update `DatabaseSettings:ConnectionString` in `backend/Srmp.Api/appsettings.json` (or provide environment variables / `.env`) to point to a PostgreSQL instance, then run:
+**Backend** (`backend/Srmp.Api`): one folder per use case, grouped by feature.
+
+```text
+HTTP request
+  -> endpoint (Carter): authentication and role or permission policy
+  -> command or query (Cortex.Mediator)
+  -> validation step (FluentValidation)
+  -> handler
+  -> repository (EF Core)
+  -> PostgreSQL
+```
+
+| Feature | Use cases |
+|---|---|
+| Auth | Register, login, refresh token, logout, forgot and reset password |
+| Users | Current user, update name, list, read, team |
+| ServiceRequests | Create, list all, list own, read, assign, change status |
+| RequestStatusHistories | Read a request's history |
+| Dashboard | Summary |
+
+The status rules live in the `ServiceRequest` entity, so no handler can change a status without writing history.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Submitted
+  Submitted --> Assigned : assign
+  Assigned --> InProgress
+  InProgress --> Resolved
+  Resolved --> InProgress : reopen
+```
+
+Any other move is refused with 409.
+
+**Frontend** (`frontend/src`): React with TypeScript. Server calls are Redux Toolkit thunks over one axios client, forms use Formik and Yup, and code is grouped by feature.
+
+## Data model (ERD)
+
+```mermaid
+erDiagram
+  USER ||--o{ SERVICE_REQUEST : submits
+  USER |o--o{ SERVICE_REQUEST : "is assigned"
+  SERVICE_REQUEST ||--|{ REQUEST_STATUS_HISTORY : records
+  USER ||--o{ REQUEST_STATUS_HISTORY : changes
+  USER ||--o{ USER_ROLE : has
+  ROLE ||--o{ USER_ROLE : grants
+
+  USER {
+    string Id PK
+    string Email UK
+    string FirstName
+    string LastName
+    string PasswordHash
+    string RefreshTokenHash "nullable"
+    datetime RefreshTokenExpiresAt "nullable"
+    datetime CreatedAt
+  }
+  ROLE {
+    string Id PK
+    string Name UK
+  }
+  USER_ROLE {
+    string UserId PK, FK
+    string RoleId PK, FK
+  }
+  SERVICE_REQUEST {
+    string Id PK "ULID"
+    string Title "max 120"
+    string Description "max 4000"
+    string Category
+    string Priority
+    string Status
+    string CustomerId FK
+    string AssignedToId FK "nullable"
+    datetime CreatedAt
+    datetime UpdatedAt "nullable"
+    uint xmin "concurrency check"
+  }
+  REQUEST_STATUS_HISTORY {
+    string Id PK "ULID"
+    string ServiceRequestId FK
+    string Status
+    string ChangedById FK
+    string ChangedByName
+    datetime ChangedAt
+    string Note "nullable, max 500"
+  }
+```
+
+- Users and roles are ASP.NET Identity's tables; only the columns that matter here are shown.
+- A customer with requests cannot be deleted. Removing an assignee leaves their requests unassigned. History is deleted with its request.
+- `ChangedByName` is copied on purpose, so history keeps the name used at the time.
+- Category, priority and status are stored as text, so the data is readable and reordering an enum is harmless.
+- Indexed for the common queries: customer, assignee, status and creation date.
+
+## Decisions and trade-offs
+
+| Decision | Why | Cost |
+|---|---|---|
+| One folder per use case, with mediator and validation step | Each change stays in one place | More files than plain controllers |
+| A repository per feature | Database access is in one place per feature | An extra layer; the Auth one only wraps ASP.NET Identity |
+| JWT access token and rotating refresh token | Works for web and other clients, with no CSRF exposure | Scripts on the page can read the tokens |
+| Ownership filtered inside the query | Another customer's request is simply not found | The scope must be passed to each read |
+| Separate list endpoints for customers and administrators | Each route has one access rule | Two endpoints to maintain |
+| The web app loads all pages of requests and filters in the browser | Simple and instant for small volumes | Does not scale; see below |
+| PostgreSQL | Free, reliable, and `xmin` gives a concurrency check | A database server to run |
+
+## Security
+
+**In place**
+
+- Passwords are hashed by ASP.NET Identity and must be 8 or more characters with upper, lower, number and symbol.
+- Accounts lock after repeated wrong passwords. Sign-in endpoints allow 10 requests a minute, other requests 100.
+- Access tokens last 15 minutes. Refresh tokens last 7 days, work once and are stored hashed.
+- Every endpoint checks the role or permission on the server. Registration always creates a customer.
+- Input is validated on the server, queries are parameterised by EF Core, and search wildcards are escaped.
+- Unexpected errors return a general message; details go to the log.
+- Secrets come from environment variables or ignored files, and none are committed.
+
+**Known gaps**
+
+- **Password reset without email:** in Development, anyone who knows an email address can set a new password for it, including an administrator's. It is controlled by `ClientSettings:AllowPasswordResetWithoutEmail`, which is off outside Development. Never deploy with `ASPNETCORE_ENVIRONMENT=Development`.
+- **Shared rate limit behind a proxy:** the API does not read the forwarded client address, so web users share one sign-in limit.
+- Tokens are kept in `sessionStorage`. An httpOnly cookie with CSRF protection would hide them from scripts.
+- Registration and lockout messages can reveal whether an email has an account.
+- HTTPS is expected to be handled in front of the app, and the API documentation is public in every environment.
+
+## Scalability
+
+The API keeps no session in memory, so more instances can run behind a load balancer. Before doing that:
+
+| Limit today | Change |
+|---|---|
+| Rate limit counts are per instance | Move them to a shared store such as Redis |
+| Password reset keys are per container | Persist the Data Protection keys |
+| The web app loads every request | Use the API's paging, search and filters from the screens |
+| Search uses `ILIKE` on title and description | Add a trigram or full-text index |
+| The dashboard counts on every visit | Cache the summary for a short time |
+| Each API instance applies migrations on start | Keep only the `migrate` job |
+
+## Production readiness
+
+Done: database migrations, a separate migration job, structured logging, a consistent error shape, a concurrency check on requests and integration tests.
+
+Still needed:
+
+- [ ] Set `ASPNETCORE_ENVIRONMENT=Production` and supply secrets from the host's secret store
+- [ ] Connect an email provider for reset links
+- [ ] Serve the built web app with nginx (the `prod` stage of `frontend/Dockerfile`); Compose runs the development server
+- [ ] Terminate HTTPS and read forwarded headers from the trusted proxy
+- [ ] Health checks, monitoring and alerts
+- [ ] Database backups and a tested restore
+- [ ] A CI pipeline that builds and tests every change
+- [ ] Frontend tests
+
+## Testing
 
 ```bash
-cd backend
-dotnet build Srmp.slnx
-dotnet run --project Srmp.Api
+dotnet test backend/Srmp.slnx
 ```
 
-When running, OpenAPI documentation is available via Scalar at `/scalar/v1`.
+Integration tests run the real API against a temporary PostgreSQL container, so Docker must be running. They cover registration and sign-in, token rotation, password reset, role and ownership rules, the status workflow, search and filtering, and the dashboard.
+
+The frontend has no automated tests. `npm run build` type-checks it.

@@ -2,23 +2,45 @@
 
 .NET 10 minimal API with PostgreSQL. One folder per use case under `Features/`.
 
-## Run it
+## Settings files
 
-From the repository root, create the two settings files (both are ignored by git):
+Both live in the repository root and are ignored by git. The `.example` versions are templates: copy each one and fill it in. If a template is missing, create the file with the contents below.
+
+| File | Read by | Needed |
+|---|---|---|
+| `.env` | Docker Compose | Only with Docker |
+| `.env.development` | The API | Always |
+
+`.env`
 
 ```bash
-cp .env.example .env
-cp .env.development.example .env.development
+POSTGRES_DB=srmp_db
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=change-me
+POSTGRES_PORT=5432
 ```
 
-Set a database password in both, a signing key of at least 32 characters in `JwtSettings__Secret`, and a password for the seed administrator.
+`.env.development`
 
-| File | Read by | Holds |
-|---|---|---|
-| `.env` | Docker Compose | Database name, user, password and port |
-| `.env.development` | The API | Connection string, signing key, seed administrator, web app address |
+```bash
+ASPNETCORE_ENVIRONMENT=Development
 
-**Everything in Docker**
+# Docker Compose overrides this one
+DatabaseSettings__ConnectionString=Host=localhost;Port=5432;Database=srmp_db;Username=postgres;Password=change-me
+
+# at least 32 characters, or the API will not start
+JwtSettings__Secret=
+
+ClientSettings__BaseUrl=http://localhost:5173
+
+# the administrator created on startup; skipped while the password is empty
+SeedAdmin__Email=admin@koonage.local
+SeedAdmin__Password=
+```
+
+The administrator password needs 8 or more characters with upper, lower, number and symbol.
+
+## Run with Docker
 
 ```bash
 docker compose up --build
@@ -32,9 +54,27 @@ Before the API starts, the `migrate` service applies database migrations, seeds 
 docker compose run --rm --build migrate
 ```
 
-**If a port is already in use**
+PostgreSQL keeps the password it was first created with. After changing it, recreate the volume with `docker compose down -v`, which deletes all data.
 
-Add any of these to `.env`, then start again:
+## Run without Docker
+
+You need the .NET 10 SDK and PostgreSQL 17.
+
+1. Start PostgreSQL. The user in the connection string must be allowed to create the database, or create `srmp_db` yourself first.
+2. Fill in `.env.development`. `.env` is not needed.
+3. From the repository root:
+
+```bash
+dotnet run --project backend/Srmp.Api --urls http://localhost:8080
+```
+
+Migrations, roles and the administrator are applied on startup. API docs: <http://localhost:8080/scalar/v1>
+
+To run only the database in Docker, use `docker compose up -d db` for step 1.
+
+## If a port is already in use
+
+With Docker, add any of these to `.env`, then start again:
 
 ```bash
 POSTGRES_PORT=5433
@@ -42,18 +82,7 @@ API_PORT=8081
 WEB_PORT=5174
 ```
 
-The web app and API docs move to the new ports. If you run the API on your machine, also change the port in the connection string in `.env.development` to match `POSTGRES_PORT`.
-
-**Database in Docker, API on your machine**
-
-```bash
-docker compose up -d db
-dotnet run --project backend/Srmp.Api
-```
-
-The API prints its address on startup. Migrations and the seed administrator are applied automatically.
-
-PostgreSQL keeps the password it was first created with. After changing it, recreate the volume with `docker compose down -v`, which deletes all data.
+The web app and API docs move to the new ports. Without Docker, pass another address to `--urls` and set the frontend's `API_PROXY_TARGET` to match. If the database port changes, update the connection string.
 
 ## Endpoints
 
@@ -70,14 +99,20 @@ All routes start with `/api/v1`.
 | GET | `/users/me` | Signed in |
 | PUT | `/users/me` | Signed in |
 | GET | `/users?search=&role=&sort_order=&page=&per_page=` | Administrator |
+| GET | `/users/team` | Administrator: each administrator with open and resolved counts |
 | GET | `/users/{id}` | Administrator |
 | POST | `/requests` | Customer |
-| GET | `/requests?search=&status=&category=&priority=&assigned_to=&sort_order=&page=&per_page=` | Signed in: own requests, or all for an administrator |
+| GET | `/requests/mine` | Customer: own requests |
+| GET | `/requests` | Administrator: all requests |
 | GET | `/requests/{id}` | Owner or administrator |
 | GET | `/requests/{id}/history` | Owner or administrator |
 | PATCH | `/requests/{id}/assign` with `{ "assigneeId" }` | Administrator |
 | PATCH | `/requests/{id}/status` with `{ "status", "note" }` | Administrator |
 | GET | `/dashboard/summary` | Signed in, limited to the requests they can see |
+
+Both list endpoints accept `search` (ID, title or description), `status`, `open`, `category`, `priority`, `assigned_to`, `unassigned`, `sort_order`, `page` and `per_page`.
+
+The summary returns counts by status and category, the unassigned count, the latest status changes and, for administrators, workload per assignee.
 
 A request starts as `Submitted`. Assigning it makes it `Assigned`, then `InProgress` and `Resolved`; a resolved request can go back to `InProgress`. Any other move returns 409. Status notes are visible to the customer.
 
@@ -85,7 +120,7 @@ Send the access token as `Authorization: Bearer <token>`. It lasts 15 minutes; r
 
 Responses are wrapped as `{ statusCode, success, message, data }`. Validation errors add `errors`.
 
-Password reset links are written to the API log in Development. No email provider is configured.
+In Development, a password can be reset by email address alone (`ClientSettings:AllowPasswordResetWithoutEmail`). Elsewhere the API sends a reset link, but no email provider is configured yet.
 
 ## Tests
 

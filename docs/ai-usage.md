@@ -29,3 +29,36 @@
 - **Accepted:** status rules and history writing in the `ServiceRequest` entity; ownership filtered in the query; `xmin` concurrency check.
 - **Trade-off:** the Auth repository is a thin wrapper over ASP.NET Identity. It keeps features consistent at the cost of an extra layer.
 - **Checked by:** 19 integration tests against PostgreSQL.
+
+## 17 December 2026: sign-in and registration connected (Claude Code)
+
+- **Added:** login, account creation and sign-out against the API, with tokens in `sessionStorage` and one automatic refresh after a 401.
+- **Trade-off:** `sessionStorage` survives a reload, but scripts on the page can read it. An httpOnly cookie would avoid that and needs CSRF protection.
+- **Changed:** request screens report that they are not connected, instead of failing on the new response shape.
+- **Checked by:** `npm run build` and a headless browser against the running API. The frontend has no automated tests.
+
+## 17 December 2026: request screens and dashboard connected (Claude Code)
+
+- **Asked for:** separate list endpoints per role, the frontend connected to them, and the dashboard figures the screens need.
+- **Added:** `/requests/mine`, a fuller dashboard summary, and `open` and `unassigned` filters.
+- **Trade-off:** the screens load every page of requests and filter in the browser. This is simple, but will not scale to thousands of requests.
+- **Checked by:** 21 integration tests, `npm run build`, and a headless browser as a customer and an administrator.
+
+## 17 December 2026: team page and request changes (Claude Code)
+
+- **Added:** `GET /users/team`, and create, assign and status changes from the UI.
+- **Changed:** the free-text assignee became a list of administrators, and the status list only offers moves the API allows.
+- **Checked by:** 22 integration tests, `npm run build`, and a headless browser running a request from submitted to resolved.
+
+## 17 December 2026: password reset on one page (Claude Code)
+
+- **Asked for:** enter an email, then choose a new password straight away, with a live list of password rules.
+- **Risk raised:** resetting without proving ownership lets anyone who knows an email take over the account.
+- **Decision:** the direct path is behind `ClientSettings:AllowPasswordResetWithoutEmail`, on only in `appsettings.Development.json`. Elsewhere the emailed link is used.
+- **Checked by:** 23 integration tests, `npm run build`, and a headless browser against a throwaway database.
+
+## 17 December 2026: demo mode removed (Claude Code)
+
+- **Asked for:** remove the demo sign-in shortcuts now that sign-in and account creation work.
+- **Changed:** the two buttons, the demo branches behind them and the sample data file are gone, so the app always uses the API.
+- **Checked by:** a type check with unused-code checks, `npm run build`, and a headless browser running a request from creation to assignment on a throwaway database.
