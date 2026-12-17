@@ -4,8 +4,8 @@ A full-stack service request management platform where **Customers** submit and 
 
 ## Tech Stack
 
-- **Frontend (`Frontend/`)**: React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui primitives, Redux Toolkit, React Router, Axios, Formik + Yup, Framer Motion, Iconify (`lucide`)
-- **Backend (`Backend/`)**: .NET 10 Web API using Vertical Slice Architecture, Carter (Minimal APIs), Cortex.Mediator (CQRS), FluentValidation, Mapster, Entity Framework Core, ASP.NET Core Identity, JWT Bearer authentication, Serilog, OpenAPI + Scalar, and PostgreSQL
+- **Frontend (`frontend/`)**: React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui primitives, Redux Toolkit, React Router, Axios, Formik + Yup, Framer Motion, Iconify (`lucide`)
+- **Backend (`backend/`)**: .NET 10 Web API using Vertical Slice Architecture, Carter (Minimal APIs), Cortex.Mediator (CQRS), FluentValidation, Mapster, Entity Framework Core, ASP.NET Core Identity, JWT Bearer authentication, Serilog, OpenAPI + Scalar, and PostgreSQL
 - **Containers**: Docker & Docker Compose
 
 ## Project Structure
@@ -13,10 +13,10 @@ A full-stack service request management platform where **Customers** submit and 
 ```text
 srmp/
 ├── .claude/                 # Project architecture rules and guidelines
-├── Backend/
+├── backend/
 │   ├── Srmp.slnx            # .NET solution file
 │   └── Srmp.Api/            # Vertical Slice .NET 10 Web API, EF Core, Auth, OpenAPI
-├── Frontend/
+├── frontend/
 │   └── src/
 │       ├── app/             # Redux store configuration
 │       ├── components/      # Shared layout and shadcn/ui primitives
@@ -43,7 +43,7 @@ docker compose up --build -V
 ### Frontend (Local)
 
 ```bash
-cd Frontend
+cd frontend
 npm ci
 npm run dev      # starts Vite dev server
 npm run build    # runs tsc --noEmit && vite build
@@ -53,10 +53,10 @@ npm run build    # runs tsc --noEmit && vite build
 
 ### Backend (.NET 10)
 
-Update `DatabaseSettings:ConnectionString` in `Backend/Srmp.Api/appsettings.json` (or provide environment variables / `.env`) to point to a PostgreSQL instance, then run:
+Update `DatabaseSettings:ConnectionString` in `backend/Srmp.Api/appsettings.json` (or provide environment variables / `.env`) to point to a PostgreSQL instance, then run:
 
 ```bash
-cd Backend
+cd backend
 dotnet build Srmp.slnx
 dotnet run --project Srmp.Api
 ```
