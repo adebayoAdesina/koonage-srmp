@@ -32,6 +32,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("JwtSettings:Secret", "test-only-signing-key-that-is-long-enough");
         builder.UseSetting("SeedAdmin:Email", AdminEmail);
         builder.UseSetting("SeedAdmin:Password", AdminPassword);
+        builder.UseSetting("ClientSettings:AllowPasswordResetWithoutEmail", "false");
         builder.UseSetting("RateLimitSettings:Auth:PermitLimit", "1000");
         builder.UseSetting("RateLimitSettings:Global:PermitLimit", "1000");
         builder.ConfigureTestServices(services => services.AddSingleton<IEmailService>(Emails));

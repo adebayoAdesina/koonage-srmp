@@ -2,6 +2,7 @@ using Mapster;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Srmp.Api.Attributes;
+using Srmp.Api.Authorization.Enums;
 using Srmp.Api.Common.Exceptions;
 using Srmp.Api.Common.Models.Paginated;
 using Srmp.Api.Data;
@@ -64,6 +65,24 @@ namespace Srmp.Api.Features.Users.Repository
             }).ToList();
 
             return new PagedList<UserDto>(dtos, users.TotalCount, page, pageSize);
+        }
+
+        public async Task<List<TeamMemberDto>> GetTeamAsync(CancellationToken cancellationToken = default)
+        {
+            var roleName = nameof(AppRole.Administrator);
+            var members = await dbContext.Users
+                .Where(u => dbContext.UserRoles.Any(userRole =>
+                    userRole.UserId == u.Id &&
+                    dbContext.Roles.Any(role => role.Id == userRole.RoleId && role.Name == roleName)))
+                .Select(u => new TeamMemberDto(
+                    u.Id,
+                    (u.FirstName + " " + u.LastName).Trim(),
+                    u.Email!,
+                    dbContext.ServiceRequests.Count(r => r.AssignedToId == u.Id && r.Status != RequestStatus.Resolved),
+                    dbContext.ServiceRequests.Count(r => r.AssignedToId == u.Id && r.Status == RequestStatus.Resolved)))
+                .ToListAsync(cancellationToken);
+
+            return [.. members.OrderByDescending(member => member.Open).ThenBy(member => member.FullName)];
         }
 
         public async Task<UserDto> UpdateNameAsync(string id, string fullName, CancellationToken cancellationToken = default)

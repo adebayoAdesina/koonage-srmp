@@ -23,7 +23,7 @@ namespace Srmp.Api.Features.Dashboard.GetSummary
             .WithTags(EndpointTag.Dashboard.GetDescription())
             .WithName(nameof(GetSummaryEndpoint))
             .WithSummary("Dashboard totals")
-            .WithDescription("Total, pending, resolved and counts by status. Customers see their own requests, administrators see all.")
+            .WithDescription("Counts by status and category, unassigned count, latest status changes and, for administrators, workload per assignee. Customers see their own requests only.")
             .Produces<ApiResponse<DashboardSummaryDto>>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
             .HasPermissions(AppPermissions.RequestViewOwn);

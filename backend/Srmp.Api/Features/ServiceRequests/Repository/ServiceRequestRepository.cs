@@ -39,6 +39,7 @@ namespace Srmp.Api.Features.ServiceRequests.Repository
             {
                 var pattern = $"%{filter.Search.Trim().EscapeLikePattern()}%";
                 query = query.Where(r =>
+                    EF.Functions.ILike(r.Id, pattern, "\\") ||
                     EF.Functions.ILike(r.Title, pattern, "\\") ||
                     EF.Functions.ILike(r.Description, pattern, "\\"));
             }
@@ -54,6 +55,12 @@ namespace Srmp.Api.Features.ServiceRequests.Repository
 
             if (!string.IsNullOrWhiteSpace(filter.AssignedToId))
                 query = query.Where(r => r.AssignedToId == filter.AssignedToId);
+
+            if (filter.Open)
+                query = query.Where(r => r.Status != RequestStatus.Resolved);
+
+            if (filter.Unassigned)
+                query = query.Where(r => r.AssignedToId == null);
 
             var ordered = filter.SortOrder == SortOrder.Asc
                 ? query.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id)

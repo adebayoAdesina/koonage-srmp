@@ -11,6 +11,8 @@ public class ServiceRequestEndpointTests(ApiFactory factory)
     private const string Password = "Str0ng#Pass";
     private const string Requests = "/api/v1/requests";
 
+    private const string Mine = "/api/v1/requests/mine";
+
     private readonly HttpClient _client = factory.CreateClient();
 
     [Fact]
@@ -37,13 +39,34 @@ public class ServiceRequestEndpointTests(ApiFactory factory)
 
         var read = await Send(HttpMethod.Get, $"{Requests}/{id}", stranger);
         var history = await Send(HttpMethod.Get, $"{Requests}/{id}/history", stranger);
-        var list = await Data(await Send(HttpMethod.Get, Requests, stranger));
+        var list = await Data(await Send(HttpMethod.Get, Mine, stranger));
         var summary = await Data(await Send(HttpMethod.Get, "/api/v1/dashboard/summary", stranger));
 
         Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, history.StatusCode);
         Assert.Empty(list.GetProperty("data").EnumerateArray());
         Assert.Equal(0, summary.GetProperty("total").GetInt32());
+    }
+
+    [Fact]
+    public async Task Each_role_has_its_own_list()
+    {
+        var first = await NewCustomer();
+        var second = await NewCustomer();
+        var admin = await Admin();
+        var marker = Guid.NewGuid().ToString("N");
+        await Create(first, $"First {marker}");
+        await Create(second, $"Second {marker}");
+
+        var own = await Data(await Send(HttpMethod.Get, $"{Mine}?search={marker}", first));
+        var all = await Data(await Send(HttpMethod.Get, $"{Requests}?search={marker}", admin));
+        var customerOnAll = await Send(HttpMethod.Get, Requests, first);
+        var adminOnMine = await Send(HttpMethod.Get, Mine, admin);
+
+        Assert.Equal($"First {marker}", Text(Assert.Single(own.GetProperty("data").EnumerateArray()), "title"));
+        Assert.Equal(2, all.GetProperty("data").GetArrayLength());
+        Assert.Equal(HttpStatusCode.Forbidden, customerOnAll.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, adminOnMine.StatusCode);
     }
 
     [Fact]
@@ -86,6 +109,27 @@ public class ServiceRequestEndpointTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task The_administrator_summary_and_filters_follow_assignment()
+    {
+        var customer = await NewCustomer();
+        var admin = await Admin();
+        var adminId = Text(await Data(await Send(HttpMethod.Get, "/api/v1/users/me", admin)), "id");
+        var marker = Guid.NewGuid().ToString("N");
+        var assignedId = await Create(customer, $"Assigned {marker}");
+        var waitingId = await Create(customer, $"Waiting {marker}");
+        (await Send(HttpMethod.Patch, $"{Requests}/{assignedId}/assign", admin, new { assigneeId = adminId })).EnsureSuccessStatusCode();
+
+        var unassigned = await Data(await Send(HttpMethod.Get, $"{Requests}?search={marker}&unassigned=true&open=true", admin));
+        var byId = await Data(await Send(HttpMethod.Get, $"{Requests}?search={waitingId}", admin));
+        var summary = await Data(await Send(HttpMethod.Get, "/api/v1/dashboard/summary", admin));
+
+        Assert.Equal(waitingId, Id(Assert.Single(unassigned.GetProperty("data").EnumerateArray())));
+        Assert.Equal(waitingId, Id(Assert.Single(byId.GetProperty("data").EnumerateArray())));
+        Assert.Contains(summary.GetProperty("workload").EnumerateArray(),
+            row => Text(row, "assigneeId") == adminId && row.GetProperty("open").GetInt32() >= 1);
+    }
+
+    [Fact]
     public async Task Skipping_a_step_or_assigning_to_a_customer_is_refused()
     {
         var customer = await NewCustomer();
@@ -117,9 +161,9 @@ public class ServiceRequestEndpointTests(ApiFactory factory)
         await Create(customer, "Wifi drops");
         await Create(customer, "Broken chair", "Facilities");
 
-        var bySearch = await Data(await Send(HttpMethod.Get, $"{Requests}?search=WIFI", customer));
-        var byCategory = await Data(await Send(HttpMethod.Get, $"{Requests}?category=Facilities&status=Submitted", customer));
-        var badStatus = await Send(HttpMethod.Get, $"{Requests}?status=42", customer);
+        var bySearch = await Data(await Send(HttpMethod.Get, $"{Mine}?search=WIFI", customer));
+        var byCategory = await Data(await Send(HttpMethod.Get, $"{Mine}?category=Facilities&status=Submitted", customer));
+        var badStatus = await Send(HttpMethod.Get, $"{Mine}?status=42", customer);
         var summary = await Data(await Send(HttpMethod.Get, "/api/v1/dashboard/summary", customer));
 
         Assert.Equal("Wifi drops", Text(Assert.Single(bySearch.GetProperty("data").EnumerateArray()), "title"));
@@ -128,7 +172,10 @@ public class ServiceRequestEndpointTests(ApiFactory factory)
         Assert.Equal(2, summary.GetProperty("total").GetInt32());
         Assert.Equal(2, summary.GetProperty("pending").GetInt32());
         Assert.Equal(0, summary.GetProperty("resolved").GetInt32());
-        Assert.Equal(2, summary.GetProperty("byStatus").GetProperty("Submitted").GetInt32());
+        Assert.Equal(2, summary.GetProperty("submitted").GetInt32());
+        Assert.Equal(2, summary.GetProperty("unassigned").GetInt32());
+        Assert.Empty(summary.GetProperty("workload").EnumerateArray());
+        Assert.Equal(2, summary.GetProperty("recentActivity").GetArrayLength());
     }
 
     private static object NewRequest(string title, string category = "ItSupport")

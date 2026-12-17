@@ -1,3 +1,7 @@
+using Srmp.Api.Configurations;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.DependencyInjection;
+using System.Text.Json;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -106,6 +110,33 @@ public class AuthEndpointTests(ApiFactory factory)
         var oldSession = await Refresh(session.AccessToken, session.RefreshToken);
         Assert.Equal(HttpStatusCode.Unauthorized, oldSession.StatusCode);
         await Login(email, "N3w#Password");
+    }
+
+    [Fact]
+    public async Task With_the_development_switch_a_known_email_can_reset_without_a_link()
+    {
+        var email = $"{Guid.NewGuid():N}@example.com";
+        await _client.PostAsJsonAsync($"{Auth}/register",
+            new { fullName = "Ada Okafor", email, password = "Str0ng#Pass", confirmPassword = "Str0ng#Pass" });
+        var settings = factory.Services.GetRequiredService<IOptions<ClientSettings>>().Value;
+        settings.AllowPasswordResetWithoutEmail = true;
+        try
+        {
+            var unknown = await _client.PostAsJsonAsync($"{Auth}/forgot-password", new { email = "nobody@example.com" });
+            var known = await _client.PostAsJsonAsync($"{Auth}/forgot-password", new { email });
+            var token = (await known.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("resetToken").GetString();
+            var reset = await _client.PostAsJsonAsync($"{Auth}/reset-password",
+                new { email, token, password = "N3w#Password", confirmPassword = "N3w#Password" });
+            var login = await _client.PostAsJsonAsync($"{Auth}/login", new { email, password = "N3w#Password" });
+
+            Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        }
+        finally
+        {
+            settings.AllowPasswordResetWithoutEmail = false;
+        }
     }
 
     [Fact]

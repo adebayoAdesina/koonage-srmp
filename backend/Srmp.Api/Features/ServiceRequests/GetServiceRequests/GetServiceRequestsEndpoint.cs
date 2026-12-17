@@ -24,12 +24,13 @@ namespace Srmp.Api.Features.ServiceRequests.GetServiceRequests
             .HasApiVersion(1)
             .WithTags(EndpointTag.ServiceRequests.GetDescription())
             .WithName(nameof(GetServiceRequestsEndpoint))
-            .WithSummary("List service requests")
-            .WithDescription("Customers get their own requests, administrators get all. search matches title or description. Newest first unless sort_order=Asc.")
+            .WithSummary("List all service requests (administrators)")
+            .WithDescription("Every customer's requests. search matches ID, title or description. Newest first unless sort_order=Asc.")
             .Produces<ApiResponse<PaginatedResponse<ServiceRequestDto>>>(StatusCodes.Status200OK)
             .Produces<ErrorResponse>(StatusCodes.Status400BadRequest)
             .Produces<ErrorResponse>(StatusCodes.Status401Unauthorized)
-            .HasPermissions(AppPermissions.RequestViewOwn);
+            .Produces<ErrorResponse>(StatusCodes.Status403Forbidden)
+            .HasPermissions(AppPermissions.RequestViewAll);
         }
     }
 }

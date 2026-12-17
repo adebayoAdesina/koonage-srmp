@@ -45,6 +45,21 @@ public class UserEndpointTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
+    [Fact]
+    public async Task Only_administrators_see_the_team_including_those_with_nothing_assigned()
+    {
+        var (customer, _) = await SignInNewCustomer();
+        var admin = await Login(ApiFactory.AdminEmail, ApiFactory.AdminPassword);
+
+        var refused = await Send(HttpMethod.Get, $"{Users}/team", customer);
+        var team = await (await Send(HttpMethod.Get, $"{Users}/team", admin)).Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        var member = Assert.Single(team.GetProperty("data").EnumerateArray());
+        Assert.Equal(ApiFactory.AdminEmail, member.GetProperty("email").GetString());
+        Assert.True(member.GetProperty("open").GetInt32() >= 0);
+    }
+
     [Theory]
     [InlineData("page=0")]
     [InlineData("per_page=101")]
