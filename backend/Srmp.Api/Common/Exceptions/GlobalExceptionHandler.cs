@@ -17,10 +17,15 @@ namespace Srmp.Api.Common.Exceptions
                     Message = "Validation failed",
                     Errors = GroupErrors(validationException)
                 },
-                BadHttpRequestException or InvalidDataException or InvalidOperationException or ArgumentException => new ErrorResponse
+                BadRequestException => new ErrorResponse
                 {
                     StatusCode = StatusCodes.Status400BadRequest,
                     Message = exception.Message
+                },
+                BadHttpRequestException => new ErrorResponse
+                {
+                    StatusCode = StatusCodes.Status400BadRequest,
+                    Message = "The request could not be read."
                 },
                 ForbiddenException => new ErrorResponse
                 {

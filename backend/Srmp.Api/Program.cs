@@ -1,14 +1,14 @@
 using Asp.Versioning;
 using Carter;
-using DotNetEnv;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 using Serilog;
+using Srmp.Api.Configurations;
 using Srmp.Api.Data;
 using Srmp.Api.Extensions;
 using Srmp.Api.OpenApi;
 
-Env.TraversePath().NoClobber().Load();
+EnvFiles.Load();
 
 Log.Logger = new LoggerConfiguration()
     .WriteTo.Console()
@@ -81,11 +81,19 @@ try
         await DbSeeder.SeedAsync(scope.ServiceProvider);
     }
 
+    // used by the Docker Compose "migrate" service, which runs once before the API starts
+    if (args.Contains("migrate"))
+    {
+        Log.Information("Database is up to date.");
+        return;
+    }
+
     app.Run();
 }
 catch (Exception ex)
 {
     Log.Fatal(ex, "Application terminated unexpectedly");
+    Environment.ExitCode = 1;
 }
 finally
 {

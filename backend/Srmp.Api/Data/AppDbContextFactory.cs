@@ -1,6 +1,6 @@
-using DotNetEnv;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Srmp.Api.Configurations;
 
 namespace Srmp.Api.Data
 {
@@ -8,7 +8,7 @@ namespace Srmp.Api.Data
     {
         public AppDbContext CreateDbContext(string[] args)
         {
-            Env.TraversePath().NoClobber().Load();
+            EnvFiles.Load();
 
             var configuration = new ConfigurationBuilder()
                 .SetBasePath(Directory.GetCurrentDirectory())

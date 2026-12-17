@@ -42,6 +42,8 @@ namespace Srmp.Api.Extensions
             public void ConfigureIdentity(IConfiguration configuration)
             {
                 services.Configure<SeedAdminSettings>(configuration.GetSection("SeedAdmin"));
+                services.Configure<ClientSettings>(configuration.GetSection("ClientSettings"));
+                services.Configure<DataProtectionTokenProviderOptions>(options => options.TokenLifespan = TimeSpan.FromHours(1));
 
                 services.AddIdentityCore<User>(options =>
                 {
@@ -53,7 +55,8 @@ namespace Srmp.Api.Extensions
                     options.Password.RequireLowercase = true;
                 })
                 .AddRoles<IdentityRole>()
-                .AddEntityFrameworkStores<AppDbContext>();
+                .AddEntityFrameworkStores<AppDbContext>()
+                .AddDefaultTokenProviders();
             }
 
             public void ConfigureJwt(IConfiguration configuration)
@@ -62,6 +65,10 @@ namespace Srmp.Api.Extensions
                 services.Configure<JwtSettings>(jwtSettingsSection);
 
                 var jwtSettings = jwtSettingsSection.Get<JwtSettings>()!;
+                if (Encoding.UTF8.GetByteCount(jwtSettings.Secret) < 32)
+                {
+                    throw new InvalidOperationException("JwtSettings:Secret must be set to at least 32 bytes.");
+                }
 
                 services.AddAuthentication(opt =>
                 {
@@ -75,6 +82,7 @@ namespace Srmp.Api.Extensions
                         ValidateIssuer = true,
                         ValidateAudience = true,
                         ValidateLifetime = true,
+                        ClockSkew = TimeSpan.FromSeconds(30),
                         ValidateIssuerSigningKey = true,
                         ValidIssuer = jwtSettings.Issuer,
                         ValidAudience = jwtSettings.Audience,
@@ -173,8 +181,7 @@ namespace Srmp.Api.Extensions
                     {
                         builder.WithOrigins(allowedOrigins)
                             .AllowAnyMethod()
-                            .AllowAnyHeader()
-                            .AllowCredentials();
+                            .AllowAnyHeader();
                     });
                 });
             }

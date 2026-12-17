@@ -1,12 +1,66 @@
 services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      # values come from .env, see .env.example
+      POSTGRES_DB: ${POSTGRES_DB:?copy .env.example to .env}
+      POSTGRES_USER: ${POSTGRES_USER:?copy .env.example to .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - srmp_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # applies database migrations and seeds roles and the administrator, then exits
+  migrate:
+    build:
+      context: ./backend/Srmp.Api
+    image: srmp-api
+    command: ["migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env.development
+    environment: &database
+      # overrides the localhost value in .env.development: inside Docker the database is "db"
+      DatabaseSettings__ConnectionString: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+
+  api:
+    # same image as "migrate", which builds it
+    image: srmp-api
+    pull_policy: never
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # signing key, seed administrator and client address
+    env_file:
+      - .env.development
+    environment:
+      <<: *database
+      # keeps password reset links pointing at the port the frontend is published on
+      ClientSettings__BaseUrl: http://localhost:${WEB_PORT:-5173}
+    ports:
+      - "${API_PORT:-8080}:8080"
+
   frontend:
     build:
       context: ./frontend
       target: dev
+    depends_on:
+      - api
     ports:
-      - "5173:5173"
+      - "${WEB_PORT:-5173}:5173"
     environment:
       API_PROXY_TARGET: http://api:8080
     volumes:
       - ./frontend:/app
       - /app/node_modules
+
+volumes:
+  srmp_pgdata:

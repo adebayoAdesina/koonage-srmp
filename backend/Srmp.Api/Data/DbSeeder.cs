@@ -40,10 +40,13 @@ namespace Srmp.Api.Data
                 };
 
                 var result = await userManager.CreateAsync(admin, seedAdmin.Password);
-                if (result.Succeeded)
+                if (!result.Succeeded)
                 {
-                    await userManager.AddToRoleAsync(admin, nameof(AppRole.Administrator));
+                    var errors = string.Join(" ", result.Errors.Select(e => e.Description));
+                    throw new InvalidOperationException($"Could not create the seed administrator. {errors}");
                 }
+
+                await userManager.AddToRoleAsync(admin, nameof(AppRole.Administrator));
             }
         }
     }

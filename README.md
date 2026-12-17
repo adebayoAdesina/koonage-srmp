@@ -53,7 +53,11 @@ npm run build    # runs tsc --noEmit && vite build
 
 ### Backend (.NET 10)
 
-Update `DatabaseSettings:ConnectionString` in `backend/Srmp.Api/appsettings.json` (or provide environment variables / `.env`) to point to a PostgreSQL instance, then run:
+Copy `.env.example` to `.env` and `.env.development.example` to `.env.development` and fill them in; see [backend/README.md](backend/README.md). Then `docker compose up --build` starts PostgreSQL, the API (docs at `http://localhost:8080/scalar/v1`) and the frontend. Migrations and the seed administrator are applied on startup. In Development, password reset links are written to the API log.
+
+Tests need Docker running: `dotnet test backend/Srmp.slnx`.
+
+To run without Docker, set `ASPNETCORE_ENVIRONMENT=Development`, update `DatabaseSettings:ConnectionString` in `backend/Srmp.Api/appsettings.json` (or provide environment variables / `.env`) to point to a PostgreSQL instance, then run:
 
 ```bash
 cd backend
