@@ -2,6 +2,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import { isAxiosError } from 'axios'
 import { logout, signedOut, type User } from '@/features/auth/authSlice'
 import { api } from '@/lib/api'
+import { DEMO_REQUESTS } from './demoData'
 import type {
   AssignRequestInput,
   CreateRequestInput,
@@ -21,58 +22,6 @@ type RequestsState = {
   mutationPending: boolean
   mutationError: string | null
 }
-
-const DEMO_REQUESTS: ServiceRequest[] = [
-  {
-    id: 'SR-1001',
-    title: 'VPN access for remote onboarding',
-    description: 'Need VPN credentials provisioned before Monday start date.',
-    category: 'Access',
-    priority: 'High',
-    status: 'In Progress',
-    customerName: 'Demo Customer',
-    assignedTo: 'Alex Rivera',
-    createdAt: '2026-12-14T09:15:00Z',
-    updatedAt: '2026-12-15T11:30:00Z',
-    history: [
-      { id: 'h-1', status: 'Submitted', changedBy: 'Demo Customer', changedAt: '2026-12-14T09:15:00Z' },
-      { id: 'h-2', status: 'Assigned', changedBy: 'Demo Admin', changedAt: '2026-12-14T10:00:00Z', note: 'Assigned to Alex Rivera' },
-      { id: 'h-3', status: 'In Progress', changedBy: 'Alex Rivera', changedAt: '2026-12-15T11:30:00Z', note: 'Provisioning certificate' },
-    ],
-  },
-  {
-    id: 'SR-1002',
-    title: 'Conference room projector flickering',
-    description: 'Room 3B HDMI input drops every few minutes during presentations.',
-    category: 'Facilities',
-    priority: 'Medium',
-    status: 'Submitted',
-    customerName: 'Demo Customer',
-    assignedTo: null,
-    createdAt: '2026-12-15T14:20:00Z',
-    updatedAt: '2026-12-15T14:20:00Z',
-    history: [
-      { id: 'h-4', status: 'Submitted', changedBy: 'Demo Customer', changedAt: '2026-12-15T14:20:00Z' },
-    ],
-  },
-  {
-    id: 'SR-1003',
-    title: 'Duplicate invoice charge for November',
-    description: 'Account #4421 shows two identical charges on the November statement.',
-    category: 'Billing',
-    priority: 'Urgent',
-    status: 'Resolved',
-    customerName: 'Jordan Lee',
-    assignedTo: 'Demo Admin',
-    createdAt: '2026-12-10T08:00:00Z',
-    updatedAt: '2026-12-12T16:45:00Z',
-    history: [
-      { id: 'h-5', status: 'Submitted', changedBy: 'Jordan Lee', changedAt: '2026-12-10T08:00:00Z' },
-      { id: 'h-6', status: 'Assigned', changedBy: 'Demo Admin', changedAt: '2026-12-10T09:10:00Z', note: 'Assigned to Demo Admin' },
-      { id: 'h-7', status: 'Resolved', changedBy: 'Demo Admin', changedAt: '2026-12-12T16:45:00Z', note: 'Refund issued and confirmed' },
-    ],
-  },
-]
 
 const initialState: RequestsState = {
   items: [],
@@ -145,7 +94,8 @@ export const createRequest = createAsyncThunk<ServiceRequest, CreateRequestInput
     if (state.auth.isDemo) {
       const now = new Date().toISOString()
       const author = state.auth.user?.name ?? 'Demo Customer'
-      const nextNum = 1000 + state.requests.items.length + 1
+      const takenNumbers = [...DEMO_REQUESTS, ...state.requests.items].map((item) => Number(item.id.slice(3)))
+      const nextNum = Math.max(...takenNumbers) + 1
       return {
         id: `SR-${nextNum}`,
         ...input,

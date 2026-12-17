@@ -5,7 +5,7 @@ import { api } from '@/lib/api'
 export type UserRole = 'Customer' | 'Administrator'
 export type User = { id?: string; name: string; email?: string; role: UserRole }
 export type Credentials = { email: string; password: string }
-export type RegisterInput = { name: string; email: string; password: string; role: UserRole }
+export type RegisterInput = { name: string; email: string; password: string }
 
 type AuthState = {
   user: User | null
@@ -54,6 +54,29 @@ export const register = createAsyncThunk<User, RegisterInput, { rejectValue: str
     }
   },
 )
+
+export const requestPasswordReset = createAsyncThunk<void, { email: string }, { rejectValue: string }>(
+  'auth/requestPasswordReset',
+  async (payload, { rejectWithValue }) => {
+    try {
+      await api.post('/auth/forgot-password', payload)
+    } catch (error) {
+      return rejectWithValue(getAuthErrorMessage(error, 'Could not send the reset link.'))
+    }
+  },
+)
+
+export const resetPassword = createAsyncThunk<
+  void,
+  { email: string; token: string; password: string },
+  { rejectValue: string }
+>('auth/resetPassword', async (payload, { rejectWithValue }) => {
+  try {
+    await api.post('/auth/reset-password', payload)
+  } catch (error) {
+    return rejectWithValue(getAuthErrorMessage(error, 'Could not change the password. Request a new link.'))
+  }
+})
 
 export const logout = createAsyncThunk('auth/logout', async (_, { getState }) => {
   const { auth } = getState() as { auth: AuthState }
@@ -112,6 +135,28 @@ const authSlice = createSlice({
       .addCase(register.rejected, (state, action) => {
         state.pending = false
         state.error = action.payload ?? 'Registration failed.'
+      })
+      .addCase(requestPasswordReset.pending, (state) => {
+        state.pending = true
+        state.error = null
+      })
+      .addCase(requestPasswordReset.fulfilled, (state) => {
+        state.pending = false
+      })
+      .addCase(requestPasswordReset.rejected, (state, action) => {
+        state.pending = false
+        state.error = action.payload ?? 'Could not send the reset link.'
+      })
+      .addCase(resetPassword.pending, (state) => {
+        state.pending = true
+        state.error = null
+      })
+      .addCase(resetPassword.fulfilled, (state) => {
+        state.pending = false
+      })
+      .addCase(resetPassword.rejected, (state, action) => {
+        state.pending = false
+        state.error = action.payload ?? 'Could not change the password.'
       })
       .addCase(logout.fulfilled, () => initialState)
   },

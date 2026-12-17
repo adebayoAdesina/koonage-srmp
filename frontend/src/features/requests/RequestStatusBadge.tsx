@@ -1,23 +1,23 @@
 import { Icon } from '@iconify/react'
-import { Badge } from '@/components/ui/badge'
+import { Badge, type BadgeVariant } from '@/components/ui/badge'
 import type { RequestPriority, RequestStatus } from './types'
 
-const STATUS_CONFIG: Record<RequestStatus, { icon: string; variant: 'neutral' | 'primary' | 'solid' | 'muted' }> = {
+const STATUS_STYLES: Record<RequestStatus, { icon: string; variant: BadgeVariant }> = {
   Submitted: { icon: 'lucide:circle-dot', variant: 'neutral' },
-  Assigned: { icon: 'lucide:user-check', variant: 'primary' },
-  'In Progress': { icon: 'lucide:clock', variant: 'primary' },
-  Resolved: { icon: 'lucide:check-circle-2', variant: 'solid' },
+  Assigned: { icon: 'lucide:user-check', variant: 'info' },
+  'In Progress': { icon: 'lucide:clock', variant: 'warning' },
+  Resolved: { icon: 'lucide:circle-check', variant: 'success' },
 }
 
-const PRIORITY_VARIANT: Record<RequestPriority, 'muted' | 'neutral' | 'primary' | 'destructive'> = {
-  Low: 'muted',
-  Medium: 'neutral',
-  High: 'primary',
+const PRIORITY_VARIANT: Record<RequestPriority, BadgeVariant> = {
+  Low: 'neutral',
+  Medium: 'info',
+  High: 'warning',
   Urgent: 'destructive',
 }
 
 export function RequestStatusBadge({ status }: { status: RequestStatus }) {
-  const { icon, variant } = STATUS_CONFIG[status]
+  const { icon, variant } = STATUS_STYLES[status]
   return (
     <Badge variant={variant}>
       <Icon icon={icon} aria-hidden />

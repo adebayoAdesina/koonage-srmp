@@ -1,18 +1,27 @@
-import { Icon } from '@iconify/react'
-import { ErrorMessage, Field, Form, Formik } from 'formik'
-import { motion, useReducedMotion } from 'framer-motion'
-import { useEffect } from 'react'
+import { Form, Formik } from 'formik'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { toast } from 'sonner'
 import * as Yup from 'yup'
 import { useAppDispatch, useAppSelector } from '@/app/store'
-import { AppHeader } from '@/components/AppHeader'
-import { Button } from '@/components/ui/button'
+import { FormField } from '@/components/FormField'
+import { PageHeader } from '@/components/layout/PageHeader'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { inputClassName } from '@/components/ui/input'
 import { clearMutationError, createRequest } from '@/features/requests/requestsSlice'
 import {
   REQUEST_CATEGORIES,
   REQUEST_PRIORITIES,
+  type CreateRequestInput,
   type RequestCategory,
   type RequestPriority,
 } from '@/features/requests/types'
@@ -27,38 +36,44 @@ const schema = Yup.object({
   priority: Yup.string().oneOf([...REQUEST_PRIORITIES]).required('Priority is required.'),
   description: Yup.string()
     .trim()
-    .min(10, 'Please provide at least 10 characters describing the issue.')
+    .min(10, 'Describe the issue in at least 10 characters.')
+    .max(4000, 'Description must be 4000 characters or fewer.')
     .required('Description is required.'),
 })
+
+const NEXT_STEPS = [
+  { title: 'Submitted', detail: 'Your request joins the administrators’ queue.' },
+  { title: 'Assigned', detail: 'An administrator takes ownership of it.' },
+  { title: 'In progress', detail: 'Work is under way. Notes appear in the history.' },
+  { title: 'Resolved', detail: 'The request is closed with a record of every change.' },
+]
 
 export function NewRequestPage() {
   const dispatch = useAppDispatch()
   const navigate = useNavigate()
   const { mutationPending, mutationError } = useAppSelector((state) => state.requests)
-  const reduceMotion = useReducedMotion()
+
+  const [draft, setDraft] = useState<CreateRequestInput | null>(null)
 
   useEffect(() => {
     dispatch(clearMutationError())
   }, [dispatch])
 
+  async function send(input: CreateRequestInput) {
+    const result = await dispatch(createRequest(input))
+    if (createRequest.fulfilled.match(result)) {
+      toast.success('Request sent', { description: `${result.payload.id} is now in the queue.` })
+      navigate(`/requests/${result.payload.id}`)
+    } else {
+      toast.error('Request not sent', { description: result.payload })
+    }
+  }
+
   return (
     <>
-      <AppHeader />
-      <motion.main
-        initial={reduceMotion ? false : { opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.16 }}
-        className="mx-auto max-w-2xl space-y-6 p-6"
-      >
-        <Link to="/" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-          <Icon icon="lucide:arrow-left" aria-hidden />
-          Back to dashboard
-        </Link>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Submit a service request</CardTitle>
-          </CardHeader>
+      <PageHeader title="Create a request" subtitle="Tell us what you need and how urgent it is" />
+      <div className="grid items-start gap-6 xl:grid-cols-3">
+        <Card className="rounded-xl xl:col-span-2">
           <CardContent>
             <Formik
               initialValues={{
@@ -68,83 +83,34 @@ export function NewRequestPage() {
                 description: '',
               }}
               validationSchema={schema}
-              onSubmit={async (values) => {
-                const result = await dispatch(
-                  createRequest({
-                    title: values.title.trim(),
-                    description: values.description.trim(),
-                    category: values.category,
-                    priority: values.priority,
-                  }),
-                )
-                if (createRequest.fulfilled.match(result)) {
-                  navigate(`/requests/${result.payload.id}`)
-                }
-              }}
+              onSubmit={(values) =>
+                setDraft({ ...values, title: values.title.trim(), description: values.description.trim() })
+              }
             >
               <Form noValidate className="space-y-4">
-                <label className="block text-sm font-medium">
-                  Title
-                  <Field
-                    name="title"
-                    type="text"
-                    placeholder="Short summary of the request"
-                    className={`mt-1 ${inputClassName}`}
-                  />
-                  <ErrorMessage name="title" component="span" className="mt-1 block text-xs text-destructive" />
-                </label>
-
+                <FormField label="Title" name="title" placeholder="Short summary of the request" />
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="block text-sm font-medium">
-                    Category
-                    <Field as="select" name="category" className={`mt-1 ${inputClassName}`}>
-                      {REQUEST_CATEGORIES.map((category) => (
-                        <option key={category} value={category}>
-                          {category}
-                        </option>
-                      ))}
-                    </Field>
-                    <ErrorMessage name="category" component="span" className="mt-1 block text-xs text-destructive" />
-                  </label>
-
-                  <label className="block text-sm font-medium">
-                    Priority
-                    <Field as="select" name="priority" className={`mt-1 ${inputClassName}`}>
-                      {REQUEST_PRIORITIES.map((priority) => (
-                        <option key={priority} value={priority}>
-                          {priority}
-                        </option>
-                      ))}
-                    </Field>
-                    <ErrorMessage name="priority" component="span" className="mt-1 block text-xs text-destructive" />
-                  </label>
+                  <FormField label="Category" name="category" as="select">
+                    {REQUEST_CATEGORIES.map((category) => (
+                      <option key={category} value={category}>{category}</option>
+                    ))}
+                  </FormField>
+                  <FormField label="Priority" name="priority" as="select">
+                    {REQUEST_PRIORITIES.map((priority) => (
+                      <option key={priority} value={priority}>{priority}</option>
+                    ))}
+                  </FormField>
                 </div>
-
-                <label className="block text-sm font-medium">
-                  Description
-                  <Field
-                    as="textarea"
-                    name="description"
-                    rows={5}
-                    placeholder="Include steps, affected systems, or deadlines…"
-                    className="mt-1 min-h-28 w-full rounded-md border border-input bg-card p-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-2 focus:outline-ring"
-                  />
-                  <ErrorMessage name="description" component="span" className="mt-1 block text-xs text-destructive" />
-                </label>
-
-                {mutationError && (
-                  <p role="alert" className="text-sm text-destructive">
-                    {mutationError}
-                  </p>
-                )}
-
-                <div className="flex justify-end gap-3 pt-2">
-                  <Link
-                    to="/"
-                    className="inline-flex h-10 items-center justify-center rounded-md border border-input bg-card px-4 text-sm font-medium hover:bg-background"
-                  >
-                    Cancel
-                  </Link>
+                <FormField
+                  label="Description"
+                  name="description"
+                  as="textarea"
+                  rows={6}
+                  placeholder="Include steps, affected systems or deadlines"
+                />
+                {mutationError && <p role="alert" className="text-sm text-destructive">{mutationError}</p>}
+                <div className="flex justify-end gap-3">
+                  <Link to="/requests" className={buttonVariants({ variant: 'outline' })}>Cancel</Link>
                   <Button type="submit" disabled={mutationPending}>
                     {mutationPending ? 'Submitting…' : 'Submit request'}
                   </Button>
@@ -153,7 +119,41 @@ export function NewRequestPage() {
             </Formik>
           </CardContent>
         </Card>
-      </motion.main>
+
+        <AlertDialog open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}>
+          <AlertDialogContent>
+            <AlertDialogTitle>Send this request?</AlertDialogTitle>
+            <AlertDialogDescription className="break-words">
+              “{draft?.title}” will be sent to the administrators with {draft?.priority.toLowerCase()} priority.
+            </AlertDialogDescription>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={() => draft && send(draft)}>Send request</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        <Card className="rounded-xl">
+          <CardHeader>
+            <CardTitle>What happens next</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ol className="space-y-4">
+              {NEXT_STEPS.map((step, index) => (
+                <li key={step.title} className="flex gap-3">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-primary-hover">
+                    {index + 1}
+                  </span>
+                  <div className="text-sm">
+                    <p className="font-medium">{step.title}</p>
+                    <p className="text-muted-foreground">{step.detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </CardContent>
+        </Card>
+      </div>
     </>
   )
 }

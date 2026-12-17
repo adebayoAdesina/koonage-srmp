@@ -1,28 +1,48 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f6f8f8;
+  --background: #fafafa;
   --card: #ffffff;
-  --foreground: #14211f;
-  --muted-foreground: #536360;
-  --border: #d8e0de;
-  --input: #7b8b88;
+  --subtle: #f3f4f4;
+  --foreground: #1f2323;
+  --muted-foreground: #5f6d6c;
+  --border: #e6eae9;
+  --input: #7c8d8c;
   --primary: #0f766e;
+  --primary-hover: #0d645e;
+  --primary-soft: #e1f3f2;
   --primary-foreground: #ffffff;
-  --destructive: #b42318;
+  --success: #138633;
+  --success-soft: #f0f9f3;
+  --warning: #865813;
+  --warning-soft: #f9f6f0;
+  --info: #134f86;
+  --info-soft: #f0f5f9;
+  --destructive: #aa1821;
+  --destructive-soft: #f9f0f1;
   --ring: #0f766e;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-card: var(--card);
+  --color-subtle: var(--subtle);
   --color-foreground: var(--foreground);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
   --color-primary-foreground: var(--primary-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
   --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
   --color-ring: var(--ring);
 }
 
