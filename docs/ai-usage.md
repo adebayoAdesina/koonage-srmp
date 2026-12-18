@@ -1,4 +1,20 @@
-# AI usage log
+# AI usage
+
+## Summary
+
+**Tools used:** Claude Code.
+
+**How I used it:** to plan the architecture, generate and revise the frontend and backend, write tests and documentation, and check screens in a browser. I set the requirements and direction, including the stack, the folder structure (taken from an earlier project of mine) and which features to build.
+
+**Suggestions accepted, modified and rejected:**
+
+- **Accepted:** keeping the status rules and history writing inside the `ServiceRequest` entity, and filtering by ownership in the database query.
+- **Modified:** I asked for a password reset without an email step. The AI pointed out that anyone who knew an email address could then take over the account, so the direct path is enabled in development only.
+- **Rejected:** a proposal to use cookie authentication. I kept JWT access tokens with rotating refresh tokens. The cost is that the browser holds them in `sessionStorage`, which scripts on the page can read.
+
+**How the code was validated:** 23 integration tests against PostgreSQL, a type-checked production build, and browser runs of the main flows as a customer and an administrator. I also reviewed the running app and sent back what was wrong, such as missing dashboard figures, a welcome message that reappeared on reload and test accounts left in the database. The frontend has no automated tests.
+
+The rest of this file is the log by date.
 
 ## 16 December 2026: frontend redesign (Claude Code)
 

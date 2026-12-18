@@ -4,7 +4,7 @@
 
 ## Settings files
 
-Both live in the repository root and are ignored by git. The `.example` versions are templates: copy each one and fill it in. If a template is missing, create the file with the contents below.
+Both live in the repository root and are ignored by git. Create each one with the contents below and fill in the empty values.
 
 | File | Read by | Needed |
 |---|---|---|

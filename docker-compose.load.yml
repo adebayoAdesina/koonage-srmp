@@ -1,0 +1,13 @@
+# Extra settings for the load test. Used with its own project name, so it gets its own database.
+services:
+  db:
+    ports: !override
+      - "5533:5432"
+
+  api:
+    environment:
+      # every k6 request comes from one machine, so the normal limits would reject nearly all of them
+      RateLimitSettings__Global__PermitLimit: 1000000
+      RateLimitSettings__Auth__PermitLimit: 1000
+    ports: !override
+      - "8180:8080"

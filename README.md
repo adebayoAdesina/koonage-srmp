@@ -2,6 +2,8 @@
 
 Customers submit service requests and follow their progress. Administrators assign, track and resolve them, and every status change is kept in the request's history.
 
+Built for the [Koonage technical challenge](docs/00-technical-challenge.md).
+
 | Role | Can |
 |---|---|
 | Customer | Register, submit requests, see only their own, follow the status history |
@@ -9,6 +11,7 @@ Customers submit service requests and follow their progress. Administrators assi
 
 ## Contents
 
+- [Settings files](#settings-files)
 - [Run with Docker](#run-with-docker)
 - [Run without Docker](#run-without-docker)
 - [Architecture](#architecture)
@@ -21,9 +24,46 @@ Customers submit service requests and follow their progress. Administrators assi
 
 More detail: [backend/README.md](backend/README.md) (endpoints, settings, migrations), [frontend/README.md](frontend/README.md) and the [AI usage log](docs/ai-usage.md).
 
+## Settings files
+
+Both go in this folder and are ignored by git, so create them before the first run.
+
+| File | Read by | Needed |
+|---|---|---|
+| `.env` | Docker Compose | Only with Docker |
+| `.env.development` | The API | Always |
+
+`.env`
+
+```bash
+POSTGRES_DB=srmp_db
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=change-me
+POSTGRES_PORT=5432
+```
+
+`.env.development`
+
+```bash
+ASPNETCORE_ENVIRONMENT=Development
+
+# used without Docker; Docker Compose overrides it
+DatabaseSettings__ConnectionString=Host=localhost;Port=5432;Database=srmp_db;Username=postgres;Password=change-me
+
+# fill in: at least 32 characters, or the API will not start
+JwtSettings__Secret=
+
+ClientSettings__BaseUrl=http://localhost:5173
+
+# the administrator created on startup
+SeedAdmin__Email=admin@koonage.local
+# fill in: 8+ characters with upper, lower, number and symbol; no administrator is created while empty
+SeedAdmin__Password=
+```
+
 ## Run with Docker
 
-1. Create the two settings files in this folder, as described under [Settings files](backend/README.md#settings-files).
+1. Create both [settings files](#settings-files).
 2. Start everything:
 
 ```bash
@@ -43,7 +83,7 @@ If a port is taken, or after changing frontend dependencies, see [backend/README
 
 You need the .NET 10 SDK, Node.js 22 and PostgreSQL 17.
 
-1. Create `.env.development` ([Settings files](backend/README.md#settings-files)) and point its connection string at your PostgreSQL. The database is created on first start.
+1. Create `.env.development` ([settings files](#settings-files)) and point its connection string at your PostgreSQL. `.env` is not needed. The database is created on first start.
 2. Start the API from this folder:
 
 ```bash
@@ -235,3 +275,28 @@ dotnet test backend/Srmp.slnx
 Integration tests run the real API against a temporary PostgreSQL container, so Docker must be running. They cover registration and sign-in, token rotation, password reset, role and ownership rules, the status workflow, search and filtering, and the dashboard.
 
 The frontend has no automated tests. `npm run build` type-checks it.
+
+### Load testing
+
+[load-test.js](load-test.js) uses [k6](https://k6.io) to send 100,000 requests from 100 virtual users signed in as 50 customers: 60% list their requests, 30% load the dashboard and 10% create a request.
+
+Create both [settings files](#settings-files) first, then run these from this folder with Docker running:
+
+```bash
+# 1. start a separate API with its own empty database, on port 8180
+docker compose -p srmp-load -f docker-compose.yml -f docker-compose.load.yml up -d --build api
+
+# 2. run the test
+k6 run load-test.js
+
+# 3. remove it, including the test data
+docker compose -p srmp-load -f docker-compose.yml -f docker-compose.load.yml down -v
+```
+
+[docker-compose.load.yml](docker-compose.load.yml) raises the rate limits for this stack only, because all the traffic comes from one machine.
+
+For a quick trial, use `k6 run -e TOTAL=1000 -e VUS=10 load-test.js`.
+
+**Result on 17 December 2026**, on a development laptop with the API in Development mode: all 100,000 requests succeeded in 6 minutes 6 seconds, about 260 per second. The average response took 366 ms and 95% finished within 766 ms, so the 500 ms target was **not** met. Full figures: [load-test-results.md](load-test-results.md).
+
+The run passes if fewer than 1% of requests fail (`http_req_failed`) and 95% finish within 500 ms (`http_req_duration`). It stops after 14 minutes, before the access tokens expire. It measures one API and one database on your machine, so it does not show how a deployed system would cope with 100,000 users; see [Scalability](#scalability).
